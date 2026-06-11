@@ -167,14 +167,17 @@ async function main() {
 	// ── 3. Insert data (parents before children) ──────────────────────────────
 	console.log('\n📤  Inserting into local...');
 
-	await insertAll(local, 'experiments', experiments);
+	// Both `experiments.created_by` and `pending_invites.invited_by` reference
+	// auth.users(id). Those UUIDs only exist on prod, not locally — so we null
+	// them before insert. Both FKs are nullable for exactly this "user no
+	// longer exists" case. The experiment ownership we want locally is set up
+	// in step 4 below by upserting the debug admin as `owner` collaborator.
+	const localExperiments = experiments.map((row) => ({ ...row, created_by: null }));
+	await insertAll(local, 'experiments', localExperiments);
 	await insertAll(local, 'experiment_config_versions', configVersions);
 	await insertAll(local, 'participants', participants);
 	await insertAll(local, 'responses', responses);
 	await insertAll(local, 'file_uploads', fileUploads);
-	// `invited_by` references auth.users(id) — those UUIDs are remote-only and
-	// don't exist locally, so we null them on insert. The FK is nullable for
-	// exactly this "user no longer exists" case.
 	const localPendingInvites = pendingInvites.map((row) => ({ ...row, invited_by: null }));
 	await insertAll(local, 'pending_invites', localPendingInvites);
 

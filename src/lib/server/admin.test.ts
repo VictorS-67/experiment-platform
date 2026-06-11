@@ -70,6 +70,41 @@ describe('computeSessionTimings', () => {
 		});
 	});
 
+	it('reports ACTIVE time — excludes idle gaps longer than the session threshold', () => {
+		// Real-world multi-session pattern (cf. lwinmar chunk-1): a few minutes
+		// of answering, a ~23h overnight break, then a few more minutes. The
+		// duration must reflect only active engagement, not the wall-clock span,
+		// otherwise payment tracking sees "45h" for ~15m of work.
+		const out = computeSessionTimings(config, [
+			{ stimulusId: 's-only-c1', responseData: {}, createdAt: '2026-01-01T10:00:00.000Z' },
+			{ stimulusId: 's-only-c1', responseData: {}, createdAt: '2026-01-01T10:10:00.000Z' }, // +10m (active)
+			{ stimulusId: 's-only-c1', responseData: {}, createdAt: '2026-01-02T09:00:00.000Z' }, // +~23h (idle, excluded)
+			{ stimulusId: 's-only-c1', responseData: {}, createdAt: '2026-01-02T09:05:00.000Z' } //  +5m (active)
+		]);
+		expect(out).toHaveLength(1);
+		// active = 10m + 5m = 900s; the ~23h gap is dropped. Wall-clock would be ~83000s.
+		expect(out[0].durationSeconds).toBe(900);
+		// start/end still bracket the whole span — only the duration is "active".
+		expect(out[0].startedAt).toBe('2026-01-01T10:00:00.000Z');
+		expect(out[0].endedAt).toBe('2026-01-02T09:05:00.000Z');
+		expect(out[0].responseCount).toBe(4);
+	});
+
+	it('counts a gap exactly at the threshold as active, and one just over as idle', () => {
+		// Boundary check around the 1h (3600s) threshold.
+		const atThreshold = computeSessionTimings(config, [
+			{ stimulusId: 's-only-c1', responseData: {}, createdAt: '2026-01-01T10:00:00.000Z' },
+			{ stimulusId: 's-only-c1', responseData: {}, createdAt: '2026-01-01T11:00:00.000Z' } // +3600s exactly
+		]);
+		expect(atThreshold[0].durationSeconds).toBe(3600);
+
+		const overThreshold = computeSessionTimings(config, [
+			{ stimulusId: 's-only-c1', responseData: {}, createdAt: '2026-01-01T10:00:00.000Z' },
+			{ stimulusId: 's-only-c1', responseData: {}, createdAt: '2026-01-01T11:00:01.000Z' } // +3601s
+		]);
+		expect(overThreshold[0].durationSeconds).toBe(0);
+	});
+
 	it('routes anchor responses via the `_chunk` sentinel, not the stimulusId map', () => {
 		// `s-shared-anchor` belongs to BOTH chunks. Without the sentinel the
 		// stimulusId→chunk map's last-write-wins would misattribute. With it,

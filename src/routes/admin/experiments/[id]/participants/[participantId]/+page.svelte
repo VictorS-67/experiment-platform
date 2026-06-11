@@ -265,7 +265,7 @@
 	{#if data.sessionTimings && data.sessionTimings.length > 0}
 		<div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
 			<h2 class="text-lg font-medium text-gray-800 mb-1">Sessions</h2>
-			<p class="text-xs text-gray-500 mb-4">Per-chunk start/end timestamps derived from response history. Useful for payment tracking on multi-session studies.</p>
+			<p class="text-xs text-gray-500 mb-4">Per-chunk timing derived from response history. <strong>Active time</strong> sums the gaps between consecutive responses and excludes idle breaks over 1&nbsp;hour, so it reflects real engagement rather than wall-clock span (a chunk done across two days reads as the minutes worked, not the hours between). Useful for payment tracking on multi-session studies.</p>
 			<div class="overflow-x-auto">
 				<table class="text-sm w-full">
 					<thead>
@@ -273,7 +273,7 @@
 							<th class="px-3 py-2 text-left font-medium text-gray-600">Chunk</th>
 							<th class="px-3 py-2 text-left font-medium text-gray-600">Started</th>
 							<th class="px-3 py-2 text-left font-medium text-gray-600">Ended</th>
-							<th class="px-3 py-2 text-left font-medium text-gray-600">Duration</th>
+							<th class="px-3 py-2 text-left font-medium text-gray-600">Active time</th>
 							<th class="px-3 py-2 text-left font-medium text-gray-600">Responses</th>
 						</tr>
 					</thead>

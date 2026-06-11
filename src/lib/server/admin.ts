@@ -4,6 +4,7 @@ import { listAccessibleExperimentIds } from './collaborators';
 import { ExperimentConfigSchema, type ExperimentConfig } from '$lib/config/schema';
 import { resolveChunkOrder } from '$lib/utils';
 import { isStimulusDoneInChunk } from '$lib/utils/response-data';
+import { paginate } from './pagination';
 
 /**
  * Parse and validate raw JSONB config loaded from the database. Throws if it
@@ -317,9 +318,25 @@ export async function getParticipantDetail(participantId: string, experimentId?:
 }
 
 /**
+ * Idle-gap threshold for "active time". When a participant does a chunk across
+ * multiple sittings (e.g. half today, half tomorrow), the wall-clock span
+ * (last − first response) includes overnight breaks and is useless for payment
+ * tracking — a 15-minute task reads as "45h". So `durationSeconds` is computed
+ * as ACTIVE time: the sum of gaps between consecutive responses, dropping any
+ * gap longer than this threshold (treated as the participant having stepped
+ * away rather than working). 1h comfortably exceeds normal per-item time
+ * (typically tens of seconds) while still cutting overnight/multi-day breaks.
+ */
+const ACTIVE_GAP_THRESHOLD_MS = 60 * 60 * 1000;
+
+/**
  * Returns one row per chunk this participant has responded to, with start/end
- * timestamps and duration. Used to surface session timing on the admin
+ * timestamps and ACTIVE duration. Used to surface session timing on the admin
  * participant detail page (for payment tracking on multi-session studies).
+ *
+ * `durationSeconds` is ACTIVE time, NOT the wall-clock span: it sums the gaps
+ * between consecutive responses and drops any gap > ACTIVE_GAP_THRESHOLD_MS
+ * (idle/overnight breaks). `startedAt`/`endedAt` still bracket the full span.
  *
  * Pure compute over already-fetched `responses` rows — no DB calls. Each
  * response's chunk membership is resolved by looking up its stimulus_id in
@@ -355,7 +372,7 @@ export function computeSessionTimings(
 		}
 	}
 
-	const byChunk = new Map<string, { startedAt: string; endedAt: string; count: number }>();
+	const byChunk = new Map<string, { startedAt: string; endedAt: string; count: number; times: number[] }>();
 	for (const r of responses) {
 		const tagged = typeof r.responseData?._chunk === 'string' && validChunkSlugs.has(r.responseData._chunk) ? r.responseData._chunk : null;
 		const slug = tagged ?? stimulusToChunkSlug.get(r.stimulusId);
@@ -365,23 +382,31 @@ export function computeSessionTimings(
 			if (r.createdAt < existing.startedAt) existing.startedAt = r.createdAt;
 			if (r.createdAt > existing.endedAt) existing.endedAt = r.createdAt;
 			existing.count++;
+			existing.times.push(new Date(r.createdAt).getTime());
 		} else {
-			byChunk.set(slug, { startedAt: r.createdAt, endedAt: r.createdAt, count: 1 });
+			byChunk.set(slug, { startedAt: r.createdAt, endedAt: r.createdAt, count: 1, times: [new Date(r.createdAt).getTime()] });
 		}
 	}
 
 	const labelBySlug = new Map(chunks.map((c) => [c.slug, c.label]));
-	const out = [...byChunk.entries()].map(([chunkSlug, agg]) => ({
-		chunkSlug,
-		chunkLabel: labelBySlug.get(chunkSlug),
-		startedAt: agg.startedAt,
-		endedAt: agg.endedAt,
-		durationSeconds: Math.max(
-			0,
-			Math.round((new Date(agg.endedAt).getTime() - new Date(agg.startedAt).getTime()) / 1000)
-		),
-		responseCount: agg.count
-	}));
+	const out = [...byChunk.entries()].map(([chunkSlug, agg]) => {
+		// Active time: sum the gaps between consecutive responses, dropping any
+		// gap above the idle threshold. Input isn't assumed pre-sorted.
+		const times = agg.times.slice().sort((a, b) => a - b);
+		let activeMs = 0;
+		for (let i = 1; i < times.length; i++) {
+			const gap = times[i] - times[i - 1];
+			if (gap <= ACTIVE_GAP_THRESHOLD_MS) activeMs += gap;
+		}
+		return {
+			chunkSlug,
+			chunkLabel: labelBySlug.get(chunkSlug),
+			startedAt: agg.startedAt,
+			endedAt: agg.endedAt,
+			durationSeconds: Math.round(activeMs / 1000),
+			responseCount: agg.count
+		};
+	});
 	out.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 	return out;
 }
@@ -445,15 +470,35 @@ export async function getExperimentStats(experimentId: string) {
 	// Aggregates via DB views (migration 020): phase_participant_counts and
 	// stimulus_response_counts do the GROUP BY server-side so we only
 	// transfer one row per phase / per stimulus instead of one per response.
-	const [phaseResult, stimulusResult] = await Promise.all([
+	//
+	// phase_participant_counts is bounded by the phase count (a handful), so a
+	// plain query is safe. stimulus_response_counts has one row PER STIMULUS,
+	// which can exceed PostgREST's 1000-row cap (large stimulus sets), silently
+	// truncating the "fewest responses first" ranking — so it's paged. Order by
+	// stimulus_id for stable offset pagination (the result is re-sorted by
+	// response count below).
+	type StimCount = { stimulus_id: string; response_count: number };
+	const collectStimulusCounts = async () => {
+		const rows: StimCount[] = [];
+		for await (const batch of paginate<StimCount>(
+			supabase,
+			'stimulus_response_counts',
+			'stimulus_id, response_count',
+			[['experiment_id', experimentId]],
+			500,
+			[{ column: 'stimulus_id' }]
+		)) {
+			rows.push(...batch);
+		}
+		return rows;
+	};
+
+	const [phaseResult, stimulusRows] = await Promise.all([
 		supabase
 			.from('phase_participant_counts')
 			.select('phase_id, participants_started')
 			.eq('experiment_id', experimentId),
-		supabase
-			.from('stimulus_response_counts')
-			.select('stimulus_id, response_count')
-			.eq('experiment_id', experimentId)
+		collectStimulusCounts()
 	]);
 
 	return {
@@ -461,10 +506,10 @@ export async function getExperimentStats(experimentId: string) {
 			phaseId: row.phase_id as string,
 			participantsStarted: row.participants_started as number
 		})),
-		byStimulusCount: (stimulusResult.data ?? [])
+		byStimulusCount: stimulusRows
 			.map((row) => ({
-				stimulusId: row.stimulus_id as string,
-				responseCount: row.response_count as number
+				stimulusId: row.stimulus_id,
+				responseCount: row.response_count
 			}))
 			.sort((a, b) => a.responseCount - b.responseCount)
 	};
@@ -499,10 +544,24 @@ export async function getChunkProgress(
 
 	const itemMap = new Map((stimulusItems ?? []).map((s) => [s.id, s]));
 
-	const { data: responses } = await supabase
-		.from('responses')
-		.select('participant_id, stimulus_id, response_data, created_at')
-		.eq('experiment_id', experimentId);
+	// Page through ALL responses — a single .select() is capped at PostgREST's
+	// `max_rows` (1000), which silently truncates chunk progress once an
+	// experiment passes 1000 total responses (understating per-participant
+	// counts for whoever's rows fall past the cap). Order by created_at,id so
+	// concurrent inserts (participants still answering) append to the end and
+	// don't shift already-read pages.
+	type ResponseRow = { participant_id: string; stimulus_id: string; response_data: Record<string, unknown>; created_at: string };
+	const responses: ResponseRow[] = [];
+	for await (const batch of paginate<ResponseRow>(
+		supabase,
+		'responses',
+		'participant_id, stimulus_id, response_data, created_at',
+		[['experiment_id', experimentId]],
+		500,
+		[{ column: 'created_at' }, { column: 'id' }]
+	)) {
+		responses.push(...batch);
+	}
 
 	// Group per-participant per-stimulus so the shared
 	// `isStimulusDoneInChunk` helper can answer "is this anchor satisfied
@@ -580,14 +639,38 @@ export async function getResponseData(experimentId: string) {
 
 	if (!exp) throw new Error('Experiment not found');
 
-	const data = unwrap(
-		await supabase
-			.from('response_flat')
-			.select('*')
-			.eq('experiment_slug', exp.slug)
-			.order('created_at', { ascending: true }),
-		'Failed to load response data'
-	);
+	// Page through ALL rows — a single .select() is capped at PostgREST's
+	// `max_rows` (1000), so a plain query silently drops responses past the
+	// 1000th, losing real research data from the CSV/JSON export once an
+	// experiment exceeds 1000 responses. Order by created_at,id for the same
+	// stable-pagination reason as getChunkProgress (and to keep the export's
+	// existing chronological row order).
+	// Explicit columns (mirrors the `response_flat` view) — a bare
+	// Record<string, unknown> would lose its index signature through the
+	// object-spread in the return map, making `phase_id` etc. inaccessible to
+	// the export endpoint.
+	type FlatRow = {
+		id: string;
+		experiment_slug: string;
+		participant_email: string;
+		phase_id: string;
+		stimulus_id: string;
+		response_data: Record<string, unknown>;
+		response_index: number;
+		created_at: string;
+		updated_at: string;
+	};
+	const data: FlatRow[] = [];
+	for await (const batch of paginate<FlatRow>(
+		supabase,
+		'response_flat',
+		'*',
+		[['experiment_slug', exp.slug]],
+		500,
+		[{ column: 'created_at' }, { column: 'id' }]
+	)) {
+		data.push(...batch);
+	}
 
 	// Fetch participant_id and registration_data for each unique participant email
 	const emails = [...new Set(data.map((r) => r.participant_email as string))];
