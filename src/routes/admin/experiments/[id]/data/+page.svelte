@@ -5,6 +5,7 @@
 	import { withLoadingFlag } from '$lib/utils/enhance';
 	import { configTitle, participantName } from '$lib/utils/admin-display';
 	import { formatDateTime } from '$lib/utils/format-date';
+	import { isStalled } from '$lib/utils/stalled';
 
 	let { data, form } = $props();
 
@@ -62,6 +63,15 @@
 		nextChunk: { slug: string; canStartAt: string | null } | null;
 	};
 
+	/** Shape getParticipants returns, for the fields this page reads. */
+	type ParticipantRow = {
+		id: string;
+		email: string;
+		lastResponseAt: string | null;
+		responseCount: number;
+		coverageByPhase: Record<string, number>;
+	};
+
 	function getParticipantChunkProgress(participantId: string): ChunkProgressResult | null {
 		if (!data.chunkProgress) return null;
 		return (data.chunkProgress as Record<string, ChunkProgressResult>)[participantId] ?? null;
@@ -96,7 +106,9 @@
 	// Get phases from config for stats display and export dropdown
 	let configPhases = $derived(() => {
 		const cfg = data.experiment.config as Record<string, unknown>;
-		const phases = cfg?.phases as Array<{ id: string; title: Record<string, string> }> | undefined;
+		const phases = cfg?.phases as
+			| Array<{ id: string; type: string; title: Record<string, string> }>
+			| undefined;
 		return phases ?? [];
 	});
 
@@ -106,6 +118,45 @@
 		const t = phase.title;
 		return t?.en || t?.ja || Object.values(t || {})[0] || phaseId;
 	}
+
+	// Stalled = participant who started responding, hasn't in the last
+	// STALLED_DAYS days, and hasn't finished. Threshold is hardcoded; turn into a
+	// config knob if researchers want different cadences per experiment.
+	// The decision itself lives in $lib/utils/stalled so it stays unit-testable.
+	const STALLED_DAYS = 7;
+
+	// Evaluated once per page render rather than inside the filter, so every
+	// participant is judged against the same instant.
+	let nowMs = $state(Date.now());
+
+	function daysSince(iso: string): number {
+		return Math.floor((nowMs - new Date(iso).getTime()) / (86400 * 1000));
+	}
+
+	// Phase whose stimulus coverage means "worked through the set". Review phases
+	// are excluded: they key stimulus_id by source-response UUID, so their
+	// coverage has nothing to do with the stimulus list.
+	let gradedPhaseId = $derived(
+		configPhases().find((p) => p.type === 'stimulus-response')?.id ?? null
+	);
+
+	let stalledParticipants = $derived.by(() => {
+		const chunked = configChunks().length > 0;
+		const cfg = data.experiment.config as Record<string, unknown>;
+		const totalStimuli = ((cfg?.stimuli as { items?: unknown[] })?.items?.length) ?? 0;
+		return data.participants.filter((p: ParticipantRow) =>
+			isStalled(
+				{
+					lastResponseAt: p.lastResponseAt,
+					coverageByPhase: p.coverageByPhase ?? {},
+					chunksAllComplete: chunked
+						? (getParticipantChunkProgress(p.id)?.progress.every((c) => c.complete) ?? null)
+						: null
+				},
+				{ nowMs, thresholdDays: STALLED_DAYS, chunked, gradedPhaseId, totalStimuli }
+			)
+		);
+	});
 
 	let exportUrl = $derived(() => {
 		const base = `/admin/experiments/${data.experiment.id}/data/export`;
@@ -214,7 +265,43 @@
 						<p class="text-xs text-gray-500">{getPhaseName(phase.id)} — started</p>
 					</div>
 				{/each}
+				<div>
+					<p class="text-2xl font-bold {stalledParticipants.length > 0 ? 'text-amber-600' : 'text-gray-800'}">{stalledParticipants.length}</p>
+					<p class="text-xs text-gray-500">stalled ({STALLED_DAYS}+ days inactive)</p>
+				</div>
 			</div>
+			{#if stalledParticipants.length > 0}
+				<details class="mt-4">
+					<summary class="text-xs font-medium text-gray-500 cursor-pointer hover:text-gray-700 select-none">
+						Show stalled participants
+					</summary>
+					<table class="mt-3 w-full text-xs border border-gray-100 rounded overflow-hidden">
+						<thead class="bg-gray-50">
+							<tr>
+								<th class="text-left px-3 py-2 font-medium text-gray-600">Email</th>
+								<th class="text-left px-3 py-2 font-medium text-gray-600">ID</th>
+								<th class="text-right px-3 py-2 font-medium text-gray-600">Days since last response</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-gray-100">
+							{#each stalledParticipants as p}
+								<tr class="hover:bg-gray-50">
+									<td class="px-3 py-2 text-gray-800">
+										<a href="/admin/experiments/{data.experiment.id}/participants/{p.id}" class="hover:text-indigo-600 hover:underline">{p.email}</a>
+									</td>
+									<td class="px-3 py-2 font-mono text-gray-500">{p.id.slice(0, 8)}</td>
+									<td class="px-3 py-2 text-right text-gray-700">{daysSince(p.lastResponseAt)}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</details>
+			{/if}
+			<!-- Stimulus coverage, fewest-first: surfaces under-sampled stimuli. On
+			     latin-square / round-robin experiments this is how an uneven
+			     distribution shows up before it reaches analysis. Counts come from the
+			     paginated stimulus_response_counts collector so they are not truncated
+			     at the 1000-row PostgREST cap. -->
 			{#if data.stats.byStimulusCount.length > 0}
 				<div class="mt-4">
 					<p class="text-xs font-medium text-gray-500 mb-2">Stimulus response counts (fewest first)</p>
@@ -223,7 +310,7 @@
 							<div class="flex items-center gap-2 text-xs">
 								<span class="font-mono text-gray-500 w-32 shrink-0 truncate">{item.stimulusId}</span>
 								<div class="flex-1 bg-gray-100 rounded h-2">
-									<div class="bg-indigo-400 rounded h-2" style="width: {Math.min(100, (item.responseCount / data.participants.length) * 100)}%"></div>
+									<div class="bg-indigo-400 rounded h-2" style="width: {Math.min(100, (item.responseCount / Math.max(1, data.participants.length)) * 100)}%"></div>
 								</div>
 								<span class="text-gray-600 w-6 text-right">{item.responseCount}</span>
 							</div>

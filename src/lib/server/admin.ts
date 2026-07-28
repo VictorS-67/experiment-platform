@@ -250,23 +250,54 @@ export async function getParticipants(experimentId: string) {
 		'Failed to load participants'
 	);
 
-	// Response counts via participant_response_counts view (migration 020).
-	// Scoped to just the participants we're about to return.
+	// Response counts + last-response time via participant_response_counts, and
+	// per-phase distinct-stimulus coverage via participant_phase_stimulus_coverage
+	// (both migration 027). Aggregating in the views keeps us off the raw
+	// responses table, where an unpaginated select silently truncates at the
+	// 1000-row PostgREST cap on busy experiments.
+	//
+	// Coverage is per PHASE on purpose: review phases store the source response
+	// UUID in `stimulus_id`, so a participant-level distinct count would treat
+	// every review (and the `_completion`/`_feedback` row) as extra stimulus
+	// coverage. Callers pick the phase they mean — see isStalled in
+	// $lib/utils/stalled.
 	const participantIds = data.map((p) => p.id);
 	const countMap: Record<string, number> = {};
+	const lastResponseMap: Record<string, string> = {};
+	const coverageMap: Record<string, Record<string, number>> = {};
 	if (participantIds.length) {
-		const { data: counts } = await supabase
-			.from('participant_response_counts')
-			.select('participant_id, response_count')
-			.in('participant_id', participantIds);
+		const [counts, coverage] = await Promise.all([
+			unwrap(
+				await supabase
+					.from('participant_response_counts')
+					.select('participant_id, response_count, last_response_at')
+					.in('participant_id', participantIds),
+				'Failed to load participant response counts'
+			),
+			unwrap(
+				await supabase
+					.from('participant_phase_stimulus_coverage')
+					.select('participant_id, phase_id, distinct_stimuli')
+					.in('participant_id', participantIds),
+				'Failed to load participant stimulus coverage'
+			)
+		]);
 		for (const row of counts ?? []) {
-			countMap[row.participant_id as string] = row.response_count as number;
+			const pid = row.participant_id as string;
+			countMap[pid] = row.response_count as number;
+			if (row.last_response_at) lastResponseMap[pid] = row.last_response_at as string;
+		}
+		for (const row of coverage ?? []) {
+			const pid = row.participant_id as string;
+			(coverageMap[pid] ??= {})[row.phase_id as string] = row.distinct_stimuli as number;
 		}
 	}
 
 	return data.map((p) => ({
 		...p,
-		responseCount: countMap[p.id] || 0
+		responseCount: countMap[p.id] || 0,
+		lastResponseAt: lastResponseMap[p.id] ?? null,
+		coverageByPhase: coverageMap[p.id] ?? {}
 	}));
 }
 
