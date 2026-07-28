@@ -178,11 +178,14 @@ export const MIGRATIONS: Migration[] = [
 			return { config: walk(config, '$'), changed, notes };
 		}
 	},
-	// Lift flat gatekeeperQuestion shape to nested {initial, subsequent?}.
+	// Lift flat gatekeeperQuestion shape to nested {initial?, subsequent?}.
 	// Old: {text, yesLabel, noLabel, noResponseValue, skipToNext}
-	// New: {initial: {text, yesLabel, noLabel}, subsequent?, skipToNext}
-	// Also drops `noResponseValue` (skip rows now write JSON null per widget;
-	// see Fix 7 in the plan). Idempotent — already-nested configs are skipped.
+	// New: {initial: {text, yesLabel, noLabel}, subsequent?}
+	// Also drops two dead fields: `noResponseValue` (superseded by JSON-null
+	// skip rows; see Fix 7 in the plan) and `skipToNext` (never read at
+	// runtime). Both are stripped from already-nested configs too, since those
+	// were migrated while `skipToNext` was still being carried forward.
+	// Idempotent — already-nested configs with no dead fields are left alone.
 	{
 		name: 'nest-gatekeeper-question',
 		apply(config) {
@@ -200,21 +203,38 @@ export const MIGRATIONS: Migration[] = [
 				const gq = phase.gatekeeperQuestion as Record<string, unknown> | undefined;
 				if (!gq) return phase;
 
-				// Already migrated? Detect by presence of `initial`.
-				if (gq.initial && typeof gq.initial === 'object') {
-					// Still drop a stray noResponseValue if it lingered alongside the new shape.
-					if ('noResponseValue' in gq) {
-						const { noResponseValue: _drop, ...rest } = gq;
-						void _drop;
-						notes.push(`$.phases[${pi}].gatekeeperQuestion.noResponseValue dropped (post-migration cleanup)`);
+				// Already migrated? Detect by the ABSENCE of top-level prompt fields,
+				// which are what define the flat shape. Keying off `initial` instead
+				// would misread a subsequent-only gatekeeper as flat; keying off
+				// "has any nested block" would misread a half-migrated config (flat
+				// fields + a hand-added `subsequent`) as fully nested.
+				const hasFlatPrompt =
+					gq.text !== undefined || gq.yesLabel !== undefined || gq.noLabel !== undefined;
+				if (!hasFlatPrompt) {
+					// Strip dead fields if they lingered alongside the new shape.
+					const dead = (['noResponseValue', 'skipToNext'] as const).filter((k) => k in gq);
+					if (dead.length > 0) {
+						const rest = { ...gq };
+						for (const k of dead) delete rest[k];
+						notes.push(
+							`$.phases[${pi}].gatekeeperQuestion: dropped ${dead.join(', ')} (post-migration cleanup)`
+						);
 						changed = true;
 						return { ...phase, gatekeeperQuestion: rest };
 					}
 					return phase;
 				}
 
-				// Legacy flat shape — lift into `initial`.
-				const { text, yesLabel, noLabel, noResponseValue: _drop2, skipToNext, ...rest } = gq as {
+				// Legacy flat shape — lift into `initial`. Both dead fields are
+				// destructured out of `rest` so they never reach the new shape.
+				const {
+					text,
+					yesLabel,
+					noLabel,
+					noResponseValue: _drop2,
+					skipToNext: _drop3,
+					...rest
+				} = gq as {
 					text?: unknown;
 					yesLabel?: unknown;
 					noLabel?: unknown;
@@ -223,6 +243,7 @@ export const MIGRATIONS: Migration[] = [
 					[k: string]: unknown;
 				};
 				void _drop2;
+				void _drop3;
 
 				if (text === undefined && yesLabel === undefined && noLabel === undefined) {
 					// Doesn't look like a flat gatekeeper either — leave alone, let Zod surface the issue.
@@ -235,10 +256,9 @@ export const MIGRATIONS: Migration[] = [
 						...(text !== undefined ? { text } : {}),
 						...(yesLabel !== undefined ? { yesLabel } : {}),
 						...(noLabel !== undefined ? { noLabel } : {})
-					},
-					...(skipToNext !== undefined ? { skipToNext } : {})
+					}
 				};
-				notes.push(`$.phases[${pi}].gatekeeperQuestion: lifted text/yesLabel/noLabel into initial; dropped noResponseValue if present`);
+				notes.push(`$.phases[${pi}].gatekeeperQuestion: lifted text/yesLabel/noLabel into initial; dropped noResponseValue/skipToNext if present`);
 				changed = true;
 				return { ...phase, gatekeeperQuestion: newGq };
 			});

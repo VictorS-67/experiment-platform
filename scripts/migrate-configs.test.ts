@@ -38,7 +38,7 @@ describe('migrate-configs rules', () => {
 				yesLabel: { en: 'Yes' },
 				noLabel: { en: 'No' }
 			});
-			expect(gq.skipToNext).toBe(true);
+			expect(gq.skipToNext).toBeUndefined();
 			expect(gq.noResponseValue).toBeUndefined();
 			expect(gq.text).toBeUndefined();
 		});
@@ -52,8 +52,7 @@ describe('migrate-configs rules', () => {
 								text: { en: 'Engage?' },
 								yesLabel: { en: 'Yes' },
 								noLabel: { en: 'No' }
-							},
-							skipToNext: true
+							}
 						}
 					}
 				]
@@ -61,6 +60,32 @@ describe('migrate-configs rules', () => {
 			const result = rule.apply(config);
 			expect(result.changed).toBe(false);
 			expect(result.config).toEqual(config);
+		});
+
+		// skipToNext was never read at runtime. Configs already migrated to the
+		// nested shape still carry it, so the rule has to strip it there too —
+		// not only on the flat->nested lift.
+		it('drops skipToNext from an already-nested config', () => {
+			const config = {
+				phases: [
+					{
+						gatekeeperQuestion: {
+							initial: {
+								text: { en: 'Engage?' },
+								yesLabel: { en: 'Yes' },
+								noLabel: { en: 'No' }
+							},
+							skipToNext: false
+						}
+					}
+				]
+			};
+			const result = rule.apply(config);
+			expect(result.changed).toBe(true);
+			const gq = (result.config as { phases: Array<{ gatekeeperQuestion: Record<string, unknown> }> })
+				.phases[0].gatekeeperQuestion;
+			expect(gq.skipToNext).toBeUndefined();
+			expect(gq.initial).toBeDefined();
 		});
 
 		it('drops a stray noResponseValue alongside an already-nested config', () => {
@@ -84,6 +109,7 @@ describe('migrate-configs rules', () => {
 			const gq = (result.config as { phases: Array<{ gatekeeperQuestion: Record<string, unknown> }> })
 				.phases[0].gatekeeperQuestion;
 			expect(gq.noResponseValue).toBeUndefined();
+			expect(gq.skipToNext).toBeUndefined();
 			expect(gq.initial).toBeDefined();
 		});
 

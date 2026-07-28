@@ -138,11 +138,19 @@ The Save Config indicator (`●`) compares against a canonical key-sorted JSON o
 
 ### Gatekeeper `gateMode` state machine
 The phase page derives `gateMode: 'engage' | 'continue'` from whether any prior response exists for the current stimulus (`responseStore.byStimulus.get(currentItemId)?.length > 0`). This drives two behaviors:
-- **`gatePrompt`**: picks `phase.gatekeeperQuestion.subsequent` (if configured) when `gateMode === 'continue'`, otherwise always `phase.gatekeeperQuestion.initial`.
+- **`gatePrompt`**: picks `phase.gatekeeperQuestion.subsequent` (if configured) when `gateMode === 'continue'`, otherwise `phase.gatekeeperQuestion.initial`. Resolves to `undefined` when the phase has no gatekeeper at all, or on a first encounter of a subsequent-only gate — that `undefined` is meaningful, and is what drives `resolveGateVisibility`.
 - **`handleNo()`**: when `gateMode === 'continue'` → just advance to next stimulus, no DB write; when `gateMode === 'engage'` → write a skip row with JSON `null` per widget, then advance.
 
 ### `GatekeeperQuestion` schema shape
-The gatekeeper uses a nested `{initial, subsequent?}` shape — NOT the old flat `{text, yesLabel, noLabel}`. Flat configs must be migrated with `scripts/migrate-configs.ts` before deploying code that reads the new shape. The E2E fixture at `tests/e2e/fixtures/full-feature-config.json` and all prod configs must use the nested shape.
+The gatekeeper uses a nested `{initial?, subsequent?}` shape — NOT the old flat `{text, yesLabel, noLabel}`. Flat configs must be migrated with `scripts/migrate-configs.ts` before deploying code that reads the new shape. The E2E fixture at `tests/e2e/fixtures/full-feature-config.json` and all prod configs must use the nested shape.
+
+**Both prompts are optional, but at least one is required** (phase-level `superRefine`). Omitting `initial` gives a *subsequent-only* gate: no prompt on first encounter (widgets show immediately), gate after every save. That requires `allowMultipleResponses: true` — otherwise no re-prompt is ever reachable and the gate would silently never render, so the schema rejects it.
+
+**Omitting `initial` means the phase writes no skip rows.** The initial gate's "No" is the only writer of the "shown but declined to engage" row, so "nothing to report" and "never reached" become indistinguishable in the exported data. That is an accepted, deliberate trade-off per phase — don't "fix" it by inventing a second skip affordance without an explicit ask.
+
+**Branch on the resolved prompt, never on the object.** `resolveGateVisibility` in [gate-visibility.ts](src/lib/utils/gate-visibility.ts) takes `hasGatePrompt` (did a prompt resolve for the *current* `gateMode`?) rather than "is a gatekeeper configured?". Those differ for a subsequent-only gate on a first encounter, and the markup guard uses `gatePrompt` too — branching on the object while the markup branches on the prompt renders a dead screen (gate shown, widgets hidden, nothing painted). The tutorial page has the same requirement and keys off `gatekeeperQuestion?.initial`, since it always demonstrates a first encounter.
+
+`gatekeeperQuestion.skipToNext` was removed in 2026-07: never read at runtime since the initial commit, but exposed as a live admin checkbox. The migration rule strips it from stored configs.
 
 ### `select-or-other` field type — storage contract
 The `select-or-other` registration field stores a **single string** in `registration_data[id]`: either a selected option's value string, or the participant's typed free-text when they chose "Other". The UI-only sentinel `__OTHER__` must NEVER be stored — it exists only in `SelectOrOtherField.svelte`'s local state to track which branch is active. When building analysis scripts, treat `registration_data[id]` as an opaque string; if the value matches no known option, it was typed free-text via the Other path.

@@ -236,8 +236,7 @@
 											text: Object.fromEntries(languages.map((l) => [l, ''])),
 											yesLabel: Object.fromEntries(languages.map((l) => [l, l === 'en' ? 'Yes' : 'はい'])),
 											noLabel: Object.fromEntries(languages.map((l) => [l, l === 'en' ? 'No' : 'いいえ']))
-										},
-										skipToNext: true
+										}
 									};
 								}} />
 							{/if}
@@ -245,12 +244,27 @@
 						{#if phase.gatekeeperQuestion}
 							<div class="space-y-3 pl-2 border-l-2 border-indigo-200">
 								<div class="space-y-2">
-									<p class="text-[11px] uppercase tracking-wide text-gray-400 font-medium">First encounter</p>
-									<LocalizedInput label="Question Text" value={phase.gatekeeperQuestion.initial.text} {languages} onchange={(v) => update(['phases', String(pi), 'gatekeeperQuestion', 'initial', 'text'], v)} />
-									<div class="grid grid-cols-2 gap-2">
-										<LocalizedInput label="Yes Label" value={phase.gatekeeperQuestion.initial.yesLabel} {languages} onchange={(v) => update(['phases', String(pi), 'gatekeeperQuestion', 'initial', 'yesLabel'], v)} />
-										<LocalizedInput label="No Label" value={phase.gatekeeperQuestion.initial.noLabel} {languages} onchange={(v) => update(['phases', String(pi), 'gatekeeperQuestion', 'initial', 'noLabel'], v)} />
+									<div class="flex items-center justify-between">
+										<p class="text-[11px] uppercase tracking-wide text-gray-400 font-medium">First encounter <span class="normal-case font-normal text-gray-400">(remove to gate only on re-prompts; needs Allow Multiple Responses, and the phase then records no skips)</span></p>
+										{#if phase.gatekeeperQuestion.initial}
+											<button type="button" onclick={() => { delete config.phases[pi].gatekeeperQuestion!.initial; config.phases[pi] = config.phases[pi]; }} class="text-xs text-red-500 hover:text-red-700 cursor-pointer">Remove</button>
+										{:else}
+											<AddButton onclick={() => {
+												config.phases[pi].gatekeeperQuestion!.initial = {
+													text: Object.fromEntries(languages.map((l) => [l, ''])),
+													yesLabel: Object.fromEntries(languages.map((l) => [l, l === 'en' ? 'Yes' : 'はい'])),
+													noLabel: Object.fromEntries(languages.map((l) => [l, l === 'en' ? 'No' : 'いいえ']))
+												};
+											}} />
+										{/if}
 									</div>
+									{#if phase.gatekeeperQuestion.initial}
+										<LocalizedInput label="Question Text" value={phase.gatekeeperQuestion.initial.text} {languages} onchange={(v) => update(['phases', String(pi), 'gatekeeperQuestion', 'initial', 'text'], v)} />
+										<div class="grid grid-cols-2 gap-2">
+											<LocalizedInput label="Yes Label" value={phase.gatekeeperQuestion.initial.yesLabel} {languages} onchange={(v) => update(['phases', String(pi), 'gatekeeperQuestion', 'initial', 'yesLabel'], v)} />
+											<LocalizedInput label="No Label" value={phase.gatekeeperQuestion.initial.noLabel} {languages} onchange={(v) => update(['phases', String(pi), 'gatekeeperQuestion', 'initial', 'noLabel'], v)} />
+										</div>
+									{/if}
 								</div>
 								<div class="space-y-2">
 									<div class="flex items-center justify-between">
@@ -275,10 +289,6 @@
 										</div>
 									{/if}
 								</div>
-								<label class="flex items-center gap-2 text-sm">
-									<input type="checkbox" checked={phase.gatekeeperQuestion.skipToNext ?? true} onchange={(e) => update(['phases', String(pi), 'gatekeeperQuestion', 'skipToNext'], e.currentTarget.checked)} />
-									Skip to Next on No
-								</label>
 							</div>
 						{/if}
 					</div>

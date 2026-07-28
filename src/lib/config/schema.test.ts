@@ -641,7 +641,10 @@ describe('ExperimentConfigSchema', () => {
 
 	// Gatekeeper: nested {initial, subsequent?} shape (no flat fields)
 	describe('GatekeeperQuestion', () => {
-		const phaseWithGate = (gatekeeperQuestion: unknown) => ({
+		const phaseWithGate = (
+			gatekeeperQuestion: unknown,
+			phaseOverrides: Record<string, unknown> = {}
+		) => ({
 			...makeMinimalConfig(),
 			phases: [
 				{
@@ -657,10 +660,14 @@ describe('ExperimentConfigSchema', () => {
 							label: { en: 'Answer' }
 						}
 					],
-					completion: { title: { en: 'Done' }, body: { en: 'Done' } }
+					completion: { title: { en: 'Done' }, body: { en: 'Done' } },
+					...phaseOverrides
 				}
 			]
 		});
+
+		const messages = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
+			result.success ? [] : (result.error?.issues ?? []).map((i) => i.message);
 
 		it('accepts initial-only nested shape', () => {
 			const result = ExperimentConfigSchema.safeParse(
@@ -704,7 +711,26 @@ describe('ExperimentConfigSchema', () => {
 			expect(result.success).toBe(false);
 		});
 
-		it('rejects missing initial', () => {
+		// Subsequent-only: no gate on first encounter, gate on every re-prompt.
+		// Requires allowMultipleResponses, since that is what makes a re-prompt
+		// reachable at all.
+		it('accepts subsequent-only when allowMultipleResponses is true', () => {
+			const result = ExperimentConfigSchema.safeParse(
+				phaseWithGate(
+					{
+						subsequent: {
+							text: { en: 'More?' },
+							yesLabel: { en: 'Yes, add another' },
+							noLabel: { en: 'No, done' }
+						}
+					},
+					{ allowMultipleResponses: true }
+				)
+			);
+			expect(result.success).toBe(true);
+		});
+
+		it('rejects subsequent-only when allowMultipleResponses is false', () => {
 			const result = ExperimentConfigSchema.safeParse(
 				phaseWithGate({
 					subsequent: {
@@ -715,6 +741,15 @@ describe('ExperimentConfigSchema', () => {
 				})
 			);
 			expect(result.success).toBe(false);
+			expect(messages(result).join('\n')).toContain('allowMultipleResponses');
+		});
+
+		it('rejects a gatekeeper with neither initial nor subsequent', () => {
+			const result = ExperimentConfigSchema.safeParse(
+				phaseWithGate({}, { allowMultipleResponses: true })
+			);
+			expect(result.success).toBe(false);
+			expect(messages(result).join('\n')).toContain('at least one prompt');
 		});
 
 		it('rejects initial missing required label', () => {

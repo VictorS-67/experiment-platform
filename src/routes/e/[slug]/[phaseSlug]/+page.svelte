@@ -10,6 +10,7 @@
 	import { formatTimestamp } from '$lib/utils/time-format';
 	import { widgetEntries, widgetKeys, isAllNullResponse, inScopeForChunk, isStimulusDoneInChunk } from '$lib/utils/response-data';
 	import { createReplayController } from '$lib/utils/replay';
+	import { resolveGateVisibility } from '$lib/utils/gate-visibility';
 	import Header from '$lib/components/layout/Header.svelte';
 	import Modal from '$lib/components/layout/Modal.svelte';
 	import StimulusRenderer from '$lib/components/stimuli/StimulusRenderer.svelte';
@@ -411,28 +412,17 @@
 		// fresh each chunk visit.
 		const hasExistingResponses = chunkCompletion.has(currentItemId);
 
-		if (isReviewPhase) {
-			// Review phase: no gatekeeper, show widgets directly unless already responded
-			if (hasExistingResponses) {
-				showGatekeeper = false;
-				showWidgets = false;
-			} else {
-				showGatekeeper = false;
-				showWidgets = true;
-			}
-		} else if (phase?.gatekeeperQuestion) {
-			if (hasExistingResponses && !phase.allowMultipleResponses) {
-				showGatekeeper = false;
-				showWidgets = false;
-			} else {
-				showGatekeeper = true;
-				showWidgets = false;
-			}
-		} else {
-			showGatekeeper = false;
-			// If multiple responses are disabled and this item already has a response, hide widgets
-			showWidgets = !(hasExistingResponses && !phase?.allowMultipleResponses);
-		}
+		// Branch on whether a prompt RESOLVED for the current gateMode, not on
+		// whether a gatekeeper object exists — a subsequent-only gatekeeper has
+		// no prompt on a first encounter, and the markup's guard below uses
+		// `gatePrompt` too. Keeping both on the same signal is what stops them
+		// disagreeing into a dead screen.
+		({ showGatekeeper, showWidgets } = resolveGateVisibility({
+			isReviewPhase,
+			hasExistingResponses,
+			allowMultipleResponses: phase?.allowMultipleResponses ?? false,
+			hasGatePrompt: !!gatePrompt
+		}));
 
 		checkCompletion();
 	}
@@ -527,10 +517,11 @@
 
 			message = { type: 'success', text: i18n.platform('survey.save_success') };
 
-			if (!isReviewPhase && phase.allowMultipleResponses) {
-				showGatekeeper = true;
-				showWidgets = false;
-			} else {
+			// Gate/widget visibility is not set here: appending to
+			// `responseStore.list` above rebuilds `chunkCompletion`, which re-runs
+			// the effect that calls `resetForCurrentItem` — the single authority on
+			// what's shown. Setting it here too would be a second source of truth.
+			if (isReviewPhase || !phase.allowMultipleResponses) {
 				advanceToNext();
 			}
 		} catch (err) {

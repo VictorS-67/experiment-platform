@@ -252,6 +252,17 @@ const ResponseWidget = z
 // omitted. On No: first encounter writes a row with JSON null per widget
 // (skip), subsequent encounters just advance — see handleNo() in
 // src/routes/e/[slug]/[phaseSlug]/+page.svelte.
+//
+// `initial` is optional so a phase can gate ONLY on re-prompts: the participant
+// sees the response widgets immediately on first encounter, and the gate
+// ("add another?") appears after each save. Requires allowMultipleResponses —
+// see the phase-level superRefine below.
+//
+// TRADE-OFF when `initial` is omitted: the phase produces NO skip rows. The
+// initial gate's "No" is the only writer of the "shown but declined to engage"
+// row, so "nothing to report" and "never reached" become indistinguishable in
+// the exported data. Omitting `initial` is a deliberate declaration that the
+// phase does not need that signal.
 const GatePromptText = z.object({
 	text: LocalizedString,
 	yesLabel: LocalizedString,
@@ -259,9 +270,8 @@ const GatePromptText = z.object({
 });
 
 const GatekeeperQuestion = z.object({
-	initial: GatePromptText,
-	subsequent: GatePromptText.optional(),
-	skipToNext: z.boolean().default(true)
+	initial: GatePromptText.optional(),
+	subsequent: GatePromptText.optional()
 });
 
 const ReviewConfig = z.object({
@@ -334,6 +344,25 @@ const PhaseConfig = z
 				code: 'custom',
 				path: ['reviewConfig'],
 				message: `stimulus-response phase '${phase.id}' must not have reviewConfig`
+			});
+		}
+		// A gatekeeper with no prompt at all can never render — always a mistake.
+		const gate = phase.gatekeeperQuestion;
+		if (gate && !gate.initial && !gate.subsequent) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['gatekeeperQuestion'],
+				message: `gatekeeperQuestion for phase '${phase.id}' must define at least one prompt (initial or subsequent)`
+			});
+		}
+		// Subsequent-only gating needs re-prompts to be reachable. Without
+		// allowMultipleResponses there is never a second encounter, so the gate
+		// would silently never appear.
+		if (gate && !gate.initial && !phase.allowMultipleResponses) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['gatekeeperQuestion', 'initial'],
+				message: `phase '${phase.id}' omits gatekeeperQuestion.initial, which requires allowMultipleResponses: true (otherwise no prompt ever renders)`
 			});
 		}
 	});

@@ -56,8 +56,7 @@
           "text": { "en": "Have you seen this before?", "ja": "これを見たことがありますか?" },
           "yesLabel": { "en": "Yes", "ja": "はい" },
           "noLabel": { "en": "No", "ja": "いいえ" }
-        },
-        "skipToNext": true
+        }
       },
       "responseWidgets": [
         {

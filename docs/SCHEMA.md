@@ -44,9 +44,11 @@ ExperimentConfig
 │   ├── title: LocalizedString
 │   ├── introduction: { title, body }?
 │   ├── gatekeeperQuestion?
-│   │   ├── initial: { text, yesLabel, noLabel: LocalizedString }  # required
-│   │   ├── subsequent?: { text, yesLabel, noLabel: LocalizedString }  # re-prompt after a real response
-│   │   └── skipToNext: boolean (default true)
+│   │   ├── initial?: { text, yesLabel, noLabel: LocalizedString }  # omit to gate ONLY on re-prompts
+│   │   └── subsequent?: { text, yesLabel, noLabel: LocalizedString }  # re-prompt after a real response
+│   │       # At least one of initial/subsequent is required.
+│   │       # Omitting `initial` needs allowMultipleResponses: true, and the
+│   │       # phase then records no skip rows (see docs/SCHEMA.md notes).
 │   ├── responseWidgets: ResponseWidget[]       # For stimulus-response phases
 │   ├── reviewConfig?                           # Required for review phases
 │   │   ├── sourcePhase: string
@@ -99,6 +101,10 @@ ExperimentConfig
 **`select-or-other` storage contract**: `registration_data[id]` is always a plain string. If it matches a known option value, the participant picked from the list. If it doesn't, they typed free-text via the Other path. Migrated from a legacy two-field pattern using `scripts/migrate-select-or-other.ts`.
 
 **`gatekeeperQuestion` behaviour**: The `initial` block renders on first encounter (no prior response for the stimulus); `subsequent` (if configured) renders on re-prompt after a real response. Clicking "No" on first encounter writes a skip row with JSON `null` per widget. Clicking "No" after a real response only advances — no DB write.
+
+Both blocks are optional, but at least one is required. Omitting `initial` gives a **subsequent-only** gate: the participant sees the response widgets immediately on first encounter and is only prompted ("add another?") after each save. It requires `allowMultipleResponses: true`, since that is what makes a re-prompt reachable at all — the schema rejects the combination otherwise.
+
+Omitting `initial` means the phase **records no skip rows**: the initial gate's "No" is their only writer, so "nothing to report" and "never reached" become indistinguishable in the exported data. Choose it deliberately.
 
 ## Response Widget Types
 

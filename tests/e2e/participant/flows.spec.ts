@@ -168,8 +168,7 @@ test.describe('P5.3 review filterEmpty', () => {
 							text: { en: 'Q?' },
 							yesLabel: { en: 'Yes' },
 							noLabel: { en: 'No' }
-						},
-						skipToNext: true
+						}
 					},
 					responseWidgets: [
 						{ id: 'rating', type: 'likert', label: { en: 'Rate' }, required: true, config: { min: 1, max: 5 } }

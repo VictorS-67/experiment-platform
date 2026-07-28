@@ -191,9 +191,10 @@ ExperimentConfig
 │   ├── title: LocalizedString
 │   ├── introduction: { title, body }?
 │   ├── gatekeeperQuestion?
-│   │   ├── initial: { text, yesLabel, noLabel: LocalizedString }   # first encounter (no prior response)
-│   │   ├── subsequent?: { text, yesLabel, noLabel: LocalizedString } # re-prompt after a real response
-│   │   └── skipToNext: boolean (default true)
+│   │   ├── initial?: { text, yesLabel, noLabel: LocalizedString }  # first encounter (no prior response)
+│   │   └── subsequent?: { text, yesLabel, noLabel: LocalizedString } # re-prompt after a real response
+│   │       # At least one required. Omit `initial` to gate ONLY on re-prompts
+│   │       # (needs allowMultipleResponses: true); that phase records no skip rows.
 │   ├── responseWidgets: ResponseWidget[]       # For stimulus-response phases
 │   ├── reviewConfig?                           # For review phases
 │   │   ├── sourcePhase: string                 # References another phase's id

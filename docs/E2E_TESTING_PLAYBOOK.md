@@ -157,7 +157,8 @@ Seed **one experiment** covering the widest feature surface (chunking + tutorial
 - [ ] P3.2: Required widgets missing → save blocked with user-visible error. No response row inserted.
 - [ ] P3.3: `allowMultipleResponses=true` → two submissions for same stimulus both stored, `response_index` increments.
 - [ ] P3.4: `allowRevisit=false` → attempting to revisit a completed stimulus is blocked.
-- [ ] P3.5: Gatekeeper question "No" with `skipToNext=true` → widgets hidden, advances to next stimulus, stored `response_data` contains `noResponseValue`.
+- [ ] P3.5: Gatekeeper question "No" on a first encounter → widgets hidden, advances to next stimulus, stored `response_data` holds JSON null per widget.
+- [ ] P3.6: Subsequent-only gatekeeper (`initial` omitted) → first encounter shows widgets with no gate; after save the re-prompt appears; "Yes" reopens blank widgets, "No" advances.
 - [ ] P3.6: Conditional widget visibility (`conditionalOn: {widgetId, value}`) — widget shows only when dependency matches.
 
 **P4 — Skip rules & branch rules**
