@@ -55,3 +55,29 @@ export function isStalled(
 
 	return (coverageByPhase[gradedPhaseId] ?? 0) < totalStimuli;
 }
+
+interface GradedPhase {
+	id: string;
+	type: string;
+	timeline?: { practice?: unknown[]; trials?: unknown[] };
+}
+
+/**
+ * The phase whose coverage means "worked through the set", and the size of
+ * that set. Review phases are never graded: they key `stimulus_id` by source
+ * response UUID. The first stimulus-response phase is graded against the
+ * stimulus list. With none, a timeline phase is graded against its practice
+ * and trials, since it keys `stimulus_id` by trial id.
+ */
+export function gradedSet(
+	phases: GradedPhase[],
+	items: unknown[]
+): { gradedPhaseId: string | null; totalStimuli: number } {
+	const graded =
+		phases.find((p) => p.type === 'stimulus-response') ?? phases.find((p) => p.type === 'timeline');
+	const totalStimuli =
+		graded?.type === 'timeline'
+			? (graded.timeline?.practice?.length ?? 0) + (graded.timeline?.trials?.length ?? 0)
+			: items.length;
+	return { gradedPhaseId: graded?.id ?? null, totalStimuli };
+}
