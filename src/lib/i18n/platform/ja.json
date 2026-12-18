@@ -126,5 +126,16 @@
 		"not_set": "-.--",
 		"review": "再生確認",
 		"order_error": "開始時間は終了時間より前でなければなりません。"
+	},
+	"timeline": {
+		"loading": "動きを読み込んでいます…",
+		"load_error": "動きを読み込めませんでした。ページを再読み込みしてください。",
+		"wait": "一度再生すると、ボタンが押せるようになります。",
+		"practice_end": "練習は以上です。これから本番が始まります。",
+		"start": "開始",
+		"retry": "もう一度試す",
+		"progress": "{total} 組中 {n} 組目",
+		"practice_progress": "練習 {total} 組中 {n} 組目",
+		"figure_label": "動く棒人間"
 	}
 }

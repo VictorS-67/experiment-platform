@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isStalled } from './stalled';
+import { isStalled, gradedSet } from './stalled';
 
 const DAY = 86400 * 1000;
 const NOW = Date.UTC(2026, 6, 28); // fixed clock — no Date.now() in tests
@@ -151,5 +151,24 @@ describe('isStalled', () => {
 				)
 			).toBe(true);
 		});
+	});
+});
+
+describe('gradedSet', () => {
+	const items = [{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }];
+	const timeline = { practice: [{ id: 'pr1' }], trials: [{ id: 't1' }, { id: 't2' }, { id: 't3' }, { id: 't1r' }] };
+
+	it('takes the first stimulus-response phase, against the stimulus list', () => {
+		const phases = [{ id: 'rev', type: 'review' }, { id: 'pairs', type: 'timeline', timeline }, { id: 'survey', type: 'stimulus-response' }];
+		expect(gradedSet(phases, items)).toEqual({ gradedPhaseId: 'survey', totalStimuli: 3 });
+	});
+
+	it('takes a timeline phase when there is no stimulus-response phase, against its practice and trials', () => {
+		const phases = [{ id: 'pairs', type: 'timeline', timeline }];
+		expect(gradedSet(phases, items)).toEqual({ gradedPhaseId: 'pairs', totalStimuli: 5 });
+	});
+
+	it('has no graded phase when there are only review phases', () => {
+		expect(gradedSet([{ id: 'rev', type: 'review' }], items)).toEqual({ gradedPhaseId: null, totalStimuli: 3 });
 	});
 });

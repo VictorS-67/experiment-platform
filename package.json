@@ -43,6 +43,7 @@
 		"@supabase/supabase-js": "^2.99.0",
 		"@sveltejs/adapter-vercel": "^6.3.3",
 		"driver.js": "^1.4.0",
+		"jspsych": "8.4.0",
 		"zod": "^4.3.6"
 	}
 }

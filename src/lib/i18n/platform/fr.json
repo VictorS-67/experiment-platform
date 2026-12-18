@@ -126,5 +126,16 @@
 		"not_set": "-.--",
 		"review": "Examiner",
 		"order_error": "L'heure de début doit être antérieure à l'heure de fin."
+	},
+	"timeline": {
+		"loading": "Chargement des mouvements…",
+		"load_error": "Les mouvements n'ont pas pu être chargés. Veuillez recharger la page.",
+		"wait": "Les boutons s'activent après un premier visionnage.",
+		"practice_end": "L'entraînement est terminé. Le test commence maintenant.",
+		"start": "Commencer",
+		"retry": "Réessayer",
+		"progress": "Paire {n} sur {total}",
+		"practice_progress": "Entraînement {n} sur {total}",
+		"figure_label": "Personnage en bâtons animé"
 	}
 }

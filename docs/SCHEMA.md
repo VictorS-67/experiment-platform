@@ -40,7 +40,7 @@ ExperimentConfig
 │   ├── completion: { title, body, buttonText }
 │   └── sampleStimuliIds: string[]
 ├── phases: PhaseConfig[] (min 1)
-│   ├── id, slug, type: "stimulus-response" | "review"
+│   ├── id, slug, type: "stimulus-response" | "review" | "timeline"
 │   ├── title: LocalizedString
 │   ├── introduction: { title, body }?
 │   ├── gatekeeperQuestion?
@@ -50,6 +50,20 @@ ExperimentConfig
 │   │       # Omitting `initial` needs allowMultipleResponses: true, and the
 │   │       # phase then records no skip rows (see docs/SCHEMA.md notes).
 │   ├── responseWidgets: ResponseWidget[]       # For stimulus-response phases
+│   ├── timeline?                               # Required for timeline phases, refused on others
+│   │   ├── trialType: "pair"                   # two motion stimuli side by side, in sync, two-alternative choice
+│   │   ├── question: LocalizedString, choiceLabels: { left, right: LocalizedString }
+│   │   ├── waitLabel?, practiceEndText?: LocalizedString
+│   │   ├── minViewSeconds: number (default 0)  # the choice buttons wake up after this
+│   │   ├── view: { yaw (default 0, degrees), height (default 260, px) }
+│   │   ├── randomizeSides: boolean (default true)
+│   │   ├── repeatMinDistance: number (default 10)   # a repeat comes at least this far (min 1) after its original, or last if the list is too short
+│   │   ├── practice: [{ id, a, b }] (default [])
+│   │   └── trials: [{ id, a, b, kind?, role: "main"|"catch"|"repeat" (default main), of?, pred? }] (min 1)
+│   │       # a, b: stimulus ids, different. pred: a or b. A repeat names in `of` a
+│   │       # non-repeat trial of the same pair. Trial and practice ids are unique.
+│   │       # A timeline phase takes no responseWidgets, gatekeeperQuestion,
+│   │       # reviewConfig, skipRules or branchRules, and no chunked experiment has one.
 │   ├── reviewConfig?                           # Required for review phases
 │   │   ├── sourcePhase: string
 │   │   ├── filterEmpty: boolean (default true)
@@ -63,8 +77,8 @@ ExperimentConfig
 │   ├── branchRules: BranchRule[]?
 │   └── completion: PhaseCompletion
 ├── stimuli
-│   ├── type: "video" | "image" | "audio" | "text" | "mixed"
-│   ├── source: "upload" | "external-urls" | "supabase-storage"
+│   ├── type: "video" | "image" | "audio" | "text" | "motion" | "mixed"   # motion: stick-figure JSON, played by timeline phases
+│   ├── source: "upload" | "external-urls" | "supabase-storage"   # motion stimuli: not external-urls (CSP connect-src)
 │   ├── storagePath: string?
 │   ├── metadataKeys: string[]?                          # Editable list driving balance auto-gen + bulk import metadata columns
 │   ├── items: StimulusItem[]

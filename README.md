@@ -10,7 +10,7 @@ Built with **SvelteKit 5**, **Supabase**, and **Tailwind CSS**.
 
 **For Participants**
 - Email-based registration with configurable form fields (text, number, select, conditional visibility)
-- Multi-phase experiments: stimulus-response phases + review phases
+- Multi-phase experiments: stimulus-response phases + review phases + timeline phases (jsPsych pair trials of stick-figure motion stimuli)
 - Rich response widgets: text, textarea, likert scales, number inputs, sliders, dropdowns, multiselect, timestamp annotation, audio recording
 - Gatekeeper questions (yes/no gate before showing widgets)
 - Conditional widget visibility: show/hide widgets based on other widget values

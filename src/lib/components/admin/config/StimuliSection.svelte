@@ -2,7 +2,7 @@
 	import LocalizedInput from '../LocalizedInput.svelte';
 	import Field from './Field.svelte';
 	import BulkImportModal from './BulkImportModal.svelte';
-	import { updatePath, stimulusTypes, sourceTypes } from './helpers';
+	import { updatePath, stimulusTypes, itemStimulusTypes, sourceTypes } from './helpers';
 	import type { ExperimentConfig, StimulusItemType } from '$lib/config/schema';
 
 	let { config, languages, experimentId }: { config: ExperimentConfig; languages: string[]; experimentId?: string } = $props();
@@ -350,7 +350,7 @@
 						class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
 					>
 						<option value="">Inherit ({config.stimuli.type})</option>
-						{#each ['video', 'image', 'audio', 'text'] as t}
+						{#each itemStimulusTypes as t}
 							<option value={t}>{t}</option>
 						{/each}
 					</select>

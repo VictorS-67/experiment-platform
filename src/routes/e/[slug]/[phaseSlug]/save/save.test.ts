@@ -31,7 +31,7 @@ let mockExperiment: { id: string; config: Record<string, unknown> } | null = {
 				reviewConfig: { responseWidgets: [{ id: 'rw1' }] }
 			}
 		],
-		stimuli: { items: [{ id: 'stim-1' }, { id: 'stim-2' }] }
+		stimuli: { items: [{ id: 'stim-1' }, { id: 'stim-2' }, { id: 'stim-3' }] }
 	}
 };
 const savedResponses: Array<Record<string, unknown>> = [];
@@ -39,10 +39,17 @@ const savedResponses: Array<Record<string, unknown>> = [];
 vi.mock('$lib/server/data', () => ({
 	getParticipantByToken: vi.fn(async () => mockParticipant),
 	saveResponse: vi.fn(async (experimentId, participantId, phaseId, stimulusId, responseData, responseIndex) => {
+		// Mirrors the unique index on (participant_id, phase_id, stimulus_id, response_index).
+		if (savedResponses.some((r) => r.participant_id === participantId && r.phase_id === phaseId && r.stimulus_id === stimulusId && r.response_index === responseIndex)) {
+			throw new Error('Failed to save response');
+		}
 		const row = { id: 'resp-' + savedResponses.length, experiment_id: experimentId, participant_id: participantId, phase_id: phaseId, stimulus_id: stimulusId, response_data: responseData, response_index: responseIndex };
 		savedResponses.push(row);
 		return row;
-	})
+	}),
+	findResponse: vi.fn(async (participantId, phaseId, stimulusId, responseIndex) =>
+		savedResponses.find((r) => r.participant_id === participantId && r.phase_id === phaseId && r.stimulus_id === stimulusId && r.response_index === responseIndex) ?? null
+	)
 }));
 
 vi.mock('$lib/server/supabase', () => ({
@@ -102,9 +109,25 @@ beforeEach(() => {
 					id: 'phase-review',
 					type: 'review',
 					reviewConfig: { responseWidgets: [{ id: 'rw1' }] }
+				},
+				{
+					id: 'phase-tl',
+					type: 'timeline',
+					timeline: {
+						trialType: 'pair',
+						question: { en: 'Which one is more Sudden?' },
+						choiceLabels: { left: { en: 'Left' }, right: { en: 'Right' } },
+						practice: [{ id: 'pr1', a: 'stim-1', b: 'stim-3' }],
+						trials: [
+							{ id: 't1', a: 'stim-1', b: 'stim-2', kind: 'dur', role: 'main', pred: 'stim-1' },
+							// Stored as written: no role, so the schema's default, main, applies.
+							{ id: 't2', a: 'stim-2', b: 'stim-3' },
+							{ id: 't1r', a: 'stim-1', b: 'stim-2', kind: 'dur', role: 'repeat', of: 't1', pred: 'stim-1' }
+						]
+					}
 				}
 			],
-			stimuli: { items: [{ id: 'stim-1' }, { id: 'stim-2' }] }
+			stimuli: { items: [{ id: 'stim-1' }, { id: 'stim-2' }, { id: 'stim-3' }] }
 		}
 	};
 	savedResponses.length = 0;
@@ -191,5 +214,68 @@ describe('POST /e/[slug]/[phaseSlug]/save', () => {
 		const res = await callPOST(makeEvent({}));
 		expect(res.status).toBe(400);
 		expect(res.body.message).toContain('Missing required fields');
+	});
+
+	describe('timeline phase (pair trials)', () => {
+		const pair = { left: 'stim-2', right: 'stim-1', chosen: 'stim-1', side: 'right', rt: 1834, hidden_ms: 0, position: 4 };
+
+		it('saves a pair answer, with the trial role, kind and prediction taken from the config', async () => {
+			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 't1', responseData: pair }));
+			expect(res.status).toBe(200);
+			expect(savedResponses).toHaveLength(1);
+			expect(savedResponses[0]).toMatchObject({
+				phase_id: 'phase-tl',
+				stimulus_id: 't1',
+				response_data: { ...pair, role: 'main', kind: 'dur', pred: 'stim-1' }
+			});
+		});
+
+		it('saves a trial stored without a role as main, the default of the schema', async () => {
+			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 't2', responseData: { ...pair, left: 'stim-2', right: 'stim-3', chosen: 'stim-3' } }));
+			expect(res.status).toBe(200);
+			expect(savedResponses[0].response_data).toMatchObject({ role: 'main', kind: null, pred: null });
+		});
+
+		it('saves a practice answer as practice', async () => {
+			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 'pr1', responseData: { ...pair, left: 'stim-3', right: 'stim-1', position: 0 } }));
+			expect(res.status).toBe(200);
+			expect(savedResponses[0].response_data).toMatchObject({ role: 'practice' });
+		});
+
+		it('400 when the trial id is not in the phase', async () => {
+			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 'stim-1', responseData: pair }));
+			expect(res.status).toBe(400);
+		});
+
+		it.each([
+			['the shown strokes are not the pair', { left: 'stim-3', right: 'stim-1', chosen: 'stim-1' }],
+			['the choice is not one of the strokes', { chosen: 'stim-3' }],
+			['the side does not match the choice', { side: 'left' }],
+			['the side is not left or right', { side: 'up' }],
+			['the response time is not a number', { rt: '1834' }],
+			['the response time is negative', { rt: -5 }],
+			['the response time is not whole', { rt: 18.5 }],
+			['the hidden time is missing', { hidden_ms: undefined }],
+			['the position is not a whole number', { position: 'x' }],
+			['the position is negative', { position: -1 }],
+			['an extra key is sent', { note: 'hi' }]
+		])('400 when %s', async (_name, change) => {
+			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 't1', responseData: { ...pair, ...change } }));
+			expect(res.status).toBe(400);
+			expect(savedResponses).toHaveLength(0);
+		});
+
+		it('400 when the client sends the role, kind or prediction itself', async () => {
+			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 't1', responseData: { ...pair, role: 'catch' } }));
+			expect(res.status).toBe(400);
+		});
+
+		it('returns the first answer, unchanged, when the same trial is saved twice (a retried save)', async () => {
+			await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 't1', responseData: pair }));
+			const again = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 't1', responseData: { ...pair, rt: 9999 } }));
+			expect(again.status).toBe(200);
+			expect(again.body.response_data.rt).toBe(1834);
+			expect(savedResponses).toHaveLength(1);
+		});
 	});
 });

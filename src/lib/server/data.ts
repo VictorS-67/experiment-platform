@@ -158,6 +158,25 @@ export async function saveResponse(
 	return data as ResponseRecord;
 }
 
+/** The saved response at (participant, phase, stimulus, index), or null. */
+export async function findResponse(
+	participantId: string,
+	phaseId: string,
+	stimulusId: string,
+	responseIndex: number = 0
+): Promise<ResponseRecord | null> {
+	const supabase = getServerSupabase();
+	const { data } = await supabase
+		.from('responses')
+		.select()
+		.eq('participant_id', participantId)
+		.eq('phase_id', phaseId)
+		.eq('stimulus_id', stimulusId)
+		.eq('response_index', responseIndex)
+		.maybeSingle();
+	return (data as ResponseRecord | null) ?? null;
+}
+
 // --- File Uploads ---
 
 const ALLOWED_AUDIO_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg'];

@@ -1,5 +1,20 @@
 # Development History
 
+## Timeline phases run by jsPsych, with pair trials of motion stimuli (2026-12-18)
+
+A new phase type, `timeline`, runs its trials with jsPsych inside the platform. Its first trial type is `pair`: two stick-figure motion stimuli play side by side, in sync, and the participant picks one. Registration, consent, storage, admin and export are unchanged.
+
+- **Config.** `phase.type: 'timeline'` with `phase.timeline` (question, choice labels, practice, trials with `role` main / catch / repeat, `kind`, `pred`, minimum view time, camera, side randomization, repeat distance). New stimulus type `motion`. The schema refuses a timeline phase with widgets, gatekeeper, review, skip or branch rules, a timeline phase in a chunked experiment, and motion stimuli from external URLs. ([schema.ts](src/lib/config/schema.ts), [docs/SCHEMA.md](docs/SCHEMA.md))
+- **Order.** [order.ts](src/lib/timeline/order.ts) seeds each participant's order and sides by `participantId|phaseId`; repeats come after their original, at least `repeatMinDistance` trials later (at least 1) when the list is long enough and last when it is not, sides swapped. Practice and main steps are numbered in their own orders. The seeded PRNG is now `seededRandom` in `$lib/utils`, shared with `seededShuffle`.
+- **Saving.** One row per trial (`stimulus_id` = trial id). The save endpoint checks the answer's shape ([pair-answer.ts](src/lib/timeline/pair-answer.ts)), adds `role`, `kind` and `pred` from the config, and returns the first row when a trial is saved twice. It parses the stored timeline, so a trial with no role is saved as `main`. The page saves each answer before the next pair and offers a retry on failure.
+- **Page.** The phase route dispatches on `phase.type`, and keys the timeline component by phase id, so a timeline phase that follows another starts its own run. The old page moved unchanged to [StimulusPhasePage.svelte](src/lib/components/participant/StimulusPhasePage.svelte). [TimelinePhase.svelte](src/lib/components/participant/TimelinePhase.svelte) loads jsPsych in the browser only, in a warm off-white style. It restores the participant in the header after a reload, and changes the texts on screen when the participant changes the language, without restarting the trial. Response time and minimum viewing time count only while the tab is visible. Arrow keys answer, but not while a select, an input or a text area has the focus, or a key is held down.
+- **Admin.** The config form shows a timeline phase's type read-only, hides its widgets and branch rules, and points to JSON mode. The stimulus type selects offer `motion`. Stalled detection uses a timeline phase's practice and trials when the experiment has no stimulus-response phase (`gradedSet` in [stalled.ts](src/lib/utils/stalled.ts)).
+
+### Tests added
+
+- 50 unit tests (233 → 283): the timeline schema ([schema.test.ts](src/lib/config/schema.test.ts)), the order ([order.test.ts](src/lib/timeline/order.test.ts)), the save endpoint ([save.test.ts](src/routes/e/[slug]/[phaseSlug]/save/save.test.ts)), the graded phase of stalled detection ([stalled.test.ts](src/lib/utils/stalled.test.ts)).
+- [tests/e2e/participant/timeline-phase.spec.ts](tests/e2e/participant/timeline-phase.spec.ts): practice with both figures moving, answers by button and arrow key, a failed save and its retry, hidden time, a held key, a language change, a reload that resumes at the next pair with the participant in the header, completion, the timeline phase in the admin form editor, and the admin CSV export with one row per trial and its role, choice, response time and position. A second test runs two timeline phases in a row.
+
 ## Real-world testing fixes — slow-network + custom scrubber + tutorial popover hardening (2026-05-07)
 
 A round of in-the-wild testing surfaced six bugs (notes/bug_notes.md): tutorial stuck on slow internet, admin participant detail too slow + unreadable, video slider lag/snap-back/freeze. Followed by a custom-scrubber rewrite and a tutorial popover-positioning workaround. Two commits' worth of work.

@@ -160,6 +160,9 @@
 							class="w-full px-2 py-1 border border-gray-300 rounded text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
 					</Field>
 					<Field label="Type">
+						{#if phase.type === 'timeline'}
+							<p class="px-2 py-1 text-sm font-mono text-gray-700">timeline</p>
+						{:else}
 						<select
 							value={phase.type}
 							onchange={(e) => {
@@ -177,8 +180,15 @@
 								<option value={t}>{t}</option>
 							{/each}
 						</select>
+						{/if}
 					</Field>
 				</div>
+
+				{#if phase.type === 'timeline'}
+					<p class="text-sm text-gray-600 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+						A timeline phase (jsPsych pair trials) has no form fields yet: edit its <span class="font-mono">timeline</span> in JSON mode. It takes no response widgets.
+					</p>
+				{/if}
 
 				{#if phase.type === 'stimulus-response'}
 				<div class="grid grid-cols-3 gap-3">
@@ -357,231 +367,233 @@
 					</div>
 				{/if}
 
-				<!-- Response Widgets -->
-				<div class="border-t border-gray-100 pt-3 mt-3">
-					<div class="flex items-center justify-between mb-2">
-						<h5 class="text-xs font-medium text-gray-500">Response Widgets ({phaseWidgets.length})</h5>
-						<AddButton onclick={() => addWidget(pi)} />
-					</div>
+				<!-- Response Widgets (not on a timeline phase) -->
+				{#if phase.type !== 'timeline'}
+					<div class="border-t border-gray-100 pt-3 mt-3">
+						<div class="flex items-center justify-between mb-2">
+							<h5 class="text-xs font-medium text-gray-500">Response Widgets ({phaseWidgets.length})</h5>
+							<AddButton onclick={() => addWidget(pi)} />
+						</div>
 
-					{#each phaseWidgets as widget, wi}
-						<div class="border-2 border-gray-300 rounded p-3 mb-2 space-y-2">
-							<div class="flex items-center justify-between">
-								<span class="text-xs font-mono text-gray-400">{widget.id}</span>
-								<div class="flex items-center gap-2">
-									<button type="button" onclick={() => moveWidgetUp(pi, wi)} disabled={wi === 0} class="text-xs text-gray-400 hover:text-gray-600 disabled:opacity-30 cursor-pointer disabled:cursor-default" title="Move up">↑</button>
-									<button type="button" onclick={() => moveWidgetDown(pi, wi)} disabled={wi === phaseWidgets.length - 1} class="text-xs text-gray-400 hover:text-gray-600 disabled:opacity-30 cursor-pointer disabled:cursor-default" title="Move down">↓</button>
-									<button type="button" onclick={() => removeWidget(pi, wi)} class="text-xs text-red-500 hover:text-red-700 cursor-pointer">Remove</button>
-								</div>
-							</div>
-							<div class="grid grid-cols-3 gap-2">
-								<Field label="ID">
-									<input type="text" value={widget.id}
-										oninput={(e) => update(widgetPath(pi, wi, 'id'), e.currentTarget.value)}
-										class="w-full px-2 py-1 border border-gray-300 rounded text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-								</Field>
-								<Field label="Type">
-									<select value={widget.type}
-										onchange={(e) => update(widgetPath(pi, wi, 'type'), e.currentTarget.value)}
-										class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-										{#each widgetTypes as t}
-											<option value={t}>{t}</option>
-										{/each}
-									</select>
-								</Field>
-								<label class="flex items-end gap-2 text-xs">
-									<input type="checkbox" checked={widget.required}
-										onchange={(e) => update(widgetPath(pi, wi, 'required'), e.currentTarget.checked)} />
-									Required
-								</label>
-							</div>
-							<LocalizedInput label="Label" value={widget.label} {languages} onchange={(v) => update(widgetPath(pi, wi, 'label'), v)} />
-							{#if ['text', 'textarea', 'number'].includes(widget.type)}
-								<LocalizedInput label="Placeholder" value={widget.placeholder ?? {}} {languages} onchange={(v) => update(widgetPath(pi, wi, 'placeholder'), Object.values(v).some(Boolean) ? v : undefined)} />
-							{/if}
-							<div class="grid grid-cols-2 gap-2">
-								<Field label="Step Number">
-									<input type="number" value={widget.stepNumber ?? ''}
-										oninput={(e) => update(widgetPath(pi, wi, 'stepNumber'), e.currentTarget.value ? e.currentTarget.valueAsNumber : undefined)}
-										class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Optional" />
-								</Field>
-								<div>
-									<LocalizedInput label="Step Label" value={widget.stepLabel ?? {}} {languages} onchange={(v) => update(widgetPath(pi, wi, 'stepLabel'), Object.values(v).some(Boolean) ? v : undefined)} />
-								</div>
-							</div>
-
-							<!-- Options for select/multiselect -->
-							{#if widget.type === 'select' || widget.type === 'multiselect'}
-								<div class="border-t border-gray-100 pt-2 mt-2">
-									<div class="flex items-center justify-between mb-1">
-										<span class="text-xs text-gray-500">Options ({widget.config?.options?.length ?? 0})</span>
-										<AddButton onclick={() => addWidgetOption(pi, wi)} />
+						{#each phaseWidgets as widget, wi}
+							<div class="border-2 border-gray-300 rounded p-3 mb-2 space-y-2">
+								<div class="flex items-center justify-between">
+									<span class="text-xs font-mono text-gray-400">{widget.id}</span>
+									<div class="flex items-center gap-2">
+										<button type="button" onclick={() => moveWidgetUp(pi, wi)} disabled={wi === 0} class="text-xs text-gray-400 hover:text-gray-600 disabled:opacity-30 cursor-pointer disabled:cursor-default" title="Move up">↑</button>
+										<button type="button" onclick={() => moveWidgetDown(pi, wi)} disabled={wi === phaseWidgets.length - 1} class="text-xs text-gray-400 hover:text-gray-600 disabled:opacity-30 cursor-pointer disabled:cursor-default" title="Move down">↓</button>
+										<button type="button" onclick={() => removeWidget(pi, wi)} class="text-xs text-red-500 hover:text-red-700 cursor-pointer">Remove</button>
 									</div>
-									{#each widget.config?.options ?? [] as option, oi}
-										{@const optPath = [...widgetPath(pi, wi, 'config'), 'options', String(oi)]}
-										<div class="flex items-start gap-2 mb-1">
-											<input type="text" value={option.value}
-												oninput={(e) => update([...optPath, 'value'], e.currentTarget.value)}
-												aria-label="Option value"
-												class="w-24 shrink-0 px-2 py-1 border border-gray-300 rounded text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="value" />
-											<div class="flex-1">
-												<LocalizedInput label="" value={option.label} {languages} onchange={(v) => update([...optPath, 'label'], v)} />
-											</div>
-											<button type="button" onclick={() => removeWidgetOption(pi, wi, oi)} class="text-xs text-red-500 hover:text-red-700 cursor-pointer mt-1">x</button>
-										</div>
-									{/each}
 								</div>
-							{/if}
+								<div class="grid grid-cols-3 gap-2">
+									<Field label="ID">
+										<input type="text" value={widget.id}
+											oninput={(e) => update(widgetPath(pi, wi, 'id'), e.currentTarget.value)}
+											class="w-full px-2 py-1 border border-gray-300 rounded text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+									</Field>
+									<Field label="Type">
+										<select value={widget.type}
+											onchange={(e) => update(widgetPath(pi, wi, 'type'), e.currentTarget.value)}
+											class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+											{#each widgetTypes as t}
+												<option value={t}>{t}</option>
+											{/each}
+										</select>
+									</Field>
+									<label class="flex items-end gap-2 text-xs">
+										<input type="checkbox" checked={widget.required}
+											onchange={(e) => update(widgetPath(pi, wi, 'required'), e.currentTarget.checked)} />
+										Required
+									</label>
+								</div>
+								<LocalizedInput label="Label" value={widget.label} {languages} onchange={(v) => update(widgetPath(pi, wi, 'label'), v)} />
+								{#if ['text', 'textarea', 'number'].includes(widget.type)}
+									<LocalizedInput label="Placeholder" value={widget.placeholder ?? {}} {languages} onchange={(v) => update(widgetPath(pi, wi, 'placeholder'), Object.values(v).some(Boolean) ? v : undefined)} />
+								{/if}
+								<div class="grid grid-cols-2 gap-2">
+									<Field label="Step Number">
+										<input type="number" value={widget.stepNumber ?? ''}
+											oninput={(e) => update(widgetPath(pi, wi, 'stepNumber'), e.currentTarget.value ? e.currentTarget.valueAsNumber : undefined)}
+											class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Optional" />
+									</Field>
+									<div>
+										<LocalizedInput label="Step Label" value={widget.stepLabel ?? {}} {languages} onchange={(v) => update(widgetPath(pi, wi, 'stepLabel'), Object.values(v).some(Boolean) ? v : undefined)} />
+									</div>
+								</div>
 
-							<!-- Slider / Likert -->
-							{#if widget.type === 'slider' || widget.type === 'likert'}
-								<div class="border-t border-gray-100 pt-2 mt-2">
-									<span class="text-xs text-gray-500 block mb-1">Range config</span>
-									<div class="grid grid-cols-3 gap-2">
-										<Field label="Min">
-											<FormInput type="number" size="xs" value={widget.config?.min ?? (widget.type === 'likert' ? 1 : 0)}
-												oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'min'], Number(v))} />
-										</Field>
-										<Field label="Max">
-											<FormInput type="number" size="xs" value={widget.config?.max ?? (widget.type === 'likert' ? 7 : 100)}
-												oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'max'], Number(v))} />
-										</Field>
-										{#if widget.type === 'slider'}
+								<!-- Options for select/multiselect -->
+								{#if widget.type === 'select' || widget.type === 'multiselect'}
+									<div class="border-t border-gray-100 pt-2 mt-2">
+										<div class="flex items-center justify-between mb-1">
+											<span class="text-xs text-gray-500">Options ({widget.config?.options?.length ?? 0})</span>
+											<AddButton onclick={() => addWidgetOption(pi, wi)} />
+										</div>
+										{#each widget.config?.options ?? [] as option, oi}
+											{@const optPath = [...widgetPath(pi, wi, 'config'), 'options', String(oi)]}
+											<div class="flex items-start gap-2 mb-1">
+												<input type="text" value={option.value}
+													oninput={(e) => update([...optPath, 'value'], e.currentTarget.value)}
+													aria-label="Option value"
+													class="w-24 shrink-0 px-2 py-1 border border-gray-300 rounded text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="value" />
+												<div class="flex-1">
+													<LocalizedInput label="" value={option.label} {languages} onchange={(v) => update([...optPath, 'label'], v)} />
+												</div>
+												<button type="button" onclick={() => removeWidgetOption(pi, wi, oi)} class="text-xs text-red-500 hover:text-red-700 cursor-pointer mt-1">x</button>
+											</div>
+										{/each}
+									</div>
+								{/if}
+
+								<!-- Slider / Likert -->
+								{#if widget.type === 'slider' || widget.type === 'likert'}
+									<div class="border-t border-gray-100 pt-2 mt-2">
+										<span class="text-xs text-gray-500 block mb-1">Range config</span>
+										<div class="grid grid-cols-3 gap-2">
+											<Field label="Min">
+												<FormInput type="number" size="xs" value={widget.config?.min ?? (widget.type === 'likert' ? 1 : 0)}
+													oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'min'], Number(v))} />
+											</Field>
+											<Field label="Max">
+												<FormInput type="number" size="xs" value={widget.config?.max ?? (widget.type === 'likert' ? 7 : 100)}
+													oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'max'], Number(v))} />
+											</Field>
+											{#if widget.type === 'slider'}
+												<Field label="Step">
+													<FormInput type="number" size="xs" value={widget.config?.step ?? 1}
+														oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'step'], Number(v))} />
+												</Field>
+											{/if}
+										</div>
+										<div class="grid grid-cols-2 gap-2 mt-2">
+											<LocalizedInput label="Min label" value={widget.config?.minLabel ?? {}} {languages} onchange={(v) => update([...widgetPath(pi, wi, 'config'), 'minLabel'], v)} />
+											<LocalizedInput label="Max label" value={widget.config?.maxLabel ?? {}} {languages} onchange={(v) => update([...widgetPath(pi, wi, 'config'), 'maxLabel'], v)} />
+										</div>
+									</div>
+								{/if}
+
+								<!-- Textarea config -->
+								{#if widget.type === 'textarea'}
+									<div class="border-t border-gray-100 pt-2 mt-2 space-y-2">
+										<span class="text-xs text-gray-500 block">Textarea config</span>
+										<label class="flex items-center gap-2 text-xs">
+											<input type="checkbox" checked={widget.config?.showCharCount ?? false}
+												onchange={(e) => update([...widgetPath(pi, wi, 'config'), 'showCharCount'], e.currentTarget.checked)} />
+											Show character count
+										</label>
+										<div class="grid grid-cols-2 gap-2">
+											<Field label="Min length">
+												<FormInput type="number" size="xs" value={widget.config?.minLength ?? ''}
+													oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'minLength'], v ? Number(v) : undefined)} />
+											</Field>
+											<Field label="Max length">
+												<FormInput type="number" size="xs" value={widget.config?.maxLength ?? ''}
+													oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'maxLength'], v ? Number(v) : undefined)} />
+											</Field>
+										</div>
+									</div>
+								{/if}
+
+								<!-- Number config -->
+								{#if widget.type === 'number'}
+									<div class="border-t border-gray-100 pt-2 mt-2">
+										<span class="text-xs text-gray-500 block mb-1">Number config</span>
+										<div class="grid grid-cols-3 gap-2">
+											<Field label="Min">
+												<FormInput type="number" size="xs" value={widget.config?.min ?? ''}
+													oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'min'], v ? Number(v) : undefined)} />
+											</Field>
+											<Field label="Max">
+												<FormInput type="number" size="xs" value={widget.config?.max ?? ''}
+													oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'max'], v ? Number(v) : undefined)} />
+											</Field>
 											<Field label="Step">
 												<FormInput type="number" size="xs" value={widget.config?.step ?? 1}
 													oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'step'], Number(v))} />
 											</Field>
-										{/if}
+										</div>
 									</div>
-									<div class="grid grid-cols-2 gap-2 mt-2">
-										<LocalizedInput label="Min label" value={widget.config?.minLabel ?? {}} {languages} onchange={(v) => update([...widgetPath(pi, wi, 'config'), 'minLabel'], v)} />
-										<LocalizedInput label="Max label" value={widget.config?.maxLabel ?? {}} {languages} onchange={(v) => update([...widgetPath(pi, wi, 'config'), 'maxLabel'], v)} />
-									</div>
-								</div>
-							{/if}
+								{/if}
 
-							<!-- Textarea config -->
-							{#if widget.type === 'textarea'}
-								<div class="border-t border-gray-100 pt-2 mt-2 space-y-2">
-									<span class="text-xs text-gray-500 block">Textarea config</span>
-									<label class="flex items-center gap-2 text-xs">
-										<input type="checkbox" checked={widget.config?.showCharCount ?? false}
-											onchange={(e) => update([...widgetPath(pi, wi, 'config'), 'showCharCount'], e.currentTarget.checked)} />
-										Show character count
-									</label>
-									<div class="grid grid-cols-2 gap-2">
-										<Field label="Min length">
-											<FormInput type="number" size="xs" value={widget.config?.minLength ?? ''}
-												oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'minLength'], v ? Number(v) : undefined)} />
-										</Field>
-										<Field label="Max length">
-											<FormInput type="number" size="xs" value={widget.config?.maxLength ?? ''}
-												oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'maxLength'], v ? Number(v) : undefined)} />
+								<!-- Timestamp-range config -->
+								{#if widget.type === 'timestamp-range'}
+									<div class="border-t border-gray-100 pt-2 mt-2 space-y-2">
+										<div class="grid grid-cols-2 gap-2">
+											<LocalizedInput label="Start button label" value={widget.config?.captureStartLabel ?? {}} {languages} onchange={(v) => update([...widgetPath(pi, wi, 'config'), 'captureStartLabel'], v)} />
+											<LocalizedInput label="End button label" value={widget.config?.captureEndLabel ?? {}} {languages} onchange={(v) => update([...widgetPath(pi, wi, 'config'), 'captureEndLabel'], v)} />
+										</div>
+										<Field label="Review Mode">
+											<select value={widget.config?.timestampReviewMode ?? ''}
+												onchange={(e) => update([...widgetPath(pi, wi, 'config'), 'timestampReviewMode'], e.currentTarget.value || undefined)}
+												class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+												<option value="">None (no review button)</option>
+												<option value="segment">Segment replay (start to end only)</option>
+												<option value="full-highlight">Full video with highlight border</option>
+											</select>
 										</Field>
 									</div>
-								</div>
-							{/if}
+								{/if}
 
-							<!-- Number config -->
-							{#if widget.type === 'number'}
-								<div class="border-t border-gray-100 pt-2 mt-2">
-									<span class="text-xs text-gray-500 block mb-1">Number config</span>
-									<div class="grid grid-cols-3 gap-2">
-										<Field label="Min">
-											<FormInput type="number" size="xs" value={widget.config?.min ?? ''}
-												oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'min'], v ? Number(v) : undefined)} />
-										</Field>
-										<Field label="Max">
-											<FormInput type="number" size="xs" value={widget.config?.max ?? ''}
-												oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'max'], v ? Number(v) : undefined)} />
-										</Field>
-										<Field label="Step">
-											<FormInput type="number" size="xs" value={widget.config?.step ?? 1}
-												oninput={(v) => update([...widgetPath(pi, wi, 'config'), 'step'], Number(v))} />
-										</Field>
-									</div>
-								</div>
-							{/if}
-
-							<!-- Timestamp-range config -->
-							{#if widget.type === 'timestamp-range'}
-								<div class="border-t border-gray-100 pt-2 mt-2 space-y-2">
-									<div class="grid grid-cols-2 gap-2">
-										<LocalizedInput label="Start button label" value={widget.config?.captureStartLabel ?? {}} {languages} onchange={(v) => update([...widgetPath(pi, wi, 'config'), 'captureStartLabel'], v)} />
-										<LocalizedInput label="End button label" value={widget.config?.captureEndLabel ?? {}} {languages} onchange={(v) => update([...widgetPath(pi, wi, 'config'), 'captureEndLabel'], v)} />
-									</div>
-									<Field label="Review Mode">
-										<select value={widget.config?.timestampReviewMode ?? ''}
-											onchange={(e) => update([...widgetPath(pi, wi, 'config'), 'timestampReviewMode'], e.currentTarget.value || undefined)}
-											class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-											<option value="">None (no review button)</option>
-											<option value="segment">Segment replay (start to end only)</option>
-											<option value="full-highlight">Full video with highlight border</option>
-										</select>
-									</Field>
-								</div>
-							{/if}
-
-							<!-- Audio-recording config -->
-							{#if widget.type === 'audio-recording'}
-								<div class="border-t border-gray-100 pt-2 mt-2">
-									<span class="text-xs text-gray-500 block mb-1">Recording config</span>
-									<div class="grid grid-cols-2 gap-2">
-										<Field label="Max duration (seconds)">
-											<input type="number" value={widget.config?.maxDurationSeconds ?? 120}
-												oninput={(e) => update([...widgetPath(pi, wi, 'config'), 'maxDurationSeconds'], e.currentTarget.valueAsNumber)}
-												class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-										</Field>
-										<Field label="Max file size (MB)">
-											<input type="number" value={widget.config?.maxFileSizeMB ?? 50}
-												oninput={(e) => update([...widgetPath(pi, wi, 'config'), 'maxFileSizeMB'], e.currentTarget.valueAsNumber)}
-												class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-										</Field>
-									</div>
-								</div>
-							{/if}
-
-							<!-- Conditional Visibility -->
-							{#if phaseWidgets.length > 1}
-								<div class="border-t border-gray-100 pt-2 mt-2">
-									<div class="flex items-center justify-between mb-1">
-										<span class="text-xs text-gray-500">Conditional Visibility</span>
-										{#if widget.conditionalOn}
-											<button type="button" onclick={() => {
-												const widgets = getWidgetsForPhase(pi);
-												delete widgets[wi].conditionalOn;
-											}} class="text-xs text-red-500 hover:text-red-700 cursor-pointer">Remove</button>
-										{:else}
-											<AddButton onclick={() => {
-												const widgets = getWidgetsForPhase(pi);
-												const others = phaseWidgets.filter((_, j) => j !== wi);
-												widgets[wi].conditionalOn = { widgetId: others[0]?.id ?? '', value: '' };
-											}} />
-										{/if}
-									</div>
-									{#if widget.conditionalOn}
-										<div class="grid grid-cols-2 gap-2 pl-2 border-l-2 border-indigo-200">
-											<Field label="Show when widget">
-												<select value={widget.conditionalOn.widgetId}
-													onchange={(e) => update([...widgetPath(pi, wi, 'conditionalOn'), 'widgetId'], e.currentTarget.value)}
-													class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-													{#each phaseWidgets.filter((_, j) => j !== wi) as other}
-														<option value={other.id}>{other.id}</option>
-													{/each}
-												</select>
+								<!-- Audio-recording config -->
+								{#if widget.type === 'audio-recording'}
+									<div class="border-t border-gray-100 pt-2 mt-2">
+										<span class="text-xs text-gray-500 block mb-1">Recording config</span>
+										<div class="grid grid-cols-2 gap-2">
+											<Field label="Max duration (seconds)">
+												<input type="number" value={widget.config?.maxDurationSeconds ?? 120}
+													oninput={(e) => update([...widgetPath(pi, wi, 'config'), 'maxDurationSeconds'], e.currentTarget.valueAsNumber)}
+													class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
 											</Field>
-											<Field label="equals value">
-												<input type="text" value={widget.conditionalOn.value}
-													oninput={(e) => update([...widgetPath(pi, wi, 'conditionalOn'), 'value'], e.currentTarget.value)}
-													class="w-full px-2 py-1 border border-gray-300 rounded text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+											<Field label="Max file size (MB)">
+												<input type="number" value={widget.config?.maxFileSizeMB ?? 50}
+													oninput={(e) => update([...widgetPath(pi, wi, 'config'), 'maxFileSizeMB'], e.currentTarget.valueAsNumber)}
+													class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
 											</Field>
 										</div>
-									{/if}
-								</div>
-							{/if}
-						</div>
-					{/each}
-				</div>
+									</div>
+								{/if}
+
+								<!-- Conditional Visibility -->
+								{#if phaseWidgets.length > 1}
+									<div class="border-t border-gray-100 pt-2 mt-2">
+										<div class="flex items-center justify-between mb-1">
+											<span class="text-xs text-gray-500">Conditional Visibility</span>
+											{#if widget.conditionalOn}
+												<button type="button" onclick={() => {
+													const widgets = getWidgetsForPhase(pi);
+													delete widgets[wi].conditionalOn;
+												}} class="text-xs text-red-500 hover:text-red-700 cursor-pointer">Remove</button>
+											{:else}
+												<AddButton onclick={() => {
+													const widgets = getWidgetsForPhase(pi);
+													const others = phaseWidgets.filter((_, j) => j !== wi);
+													widgets[wi].conditionalOn = { widgetId: others[0]?.id ?? '', value: '' };
+												}} />
+											{/if}
+										</div>
+										{#if widget.conditionalOn}
+											<div class="grid grid-cols-2 gap-2 pl-2 border-l-2 border-indigo-200">
+												<Field label="Show when widget">
+													<select value={widget.conditionalOn.widgetId}
+														onchange={(e) => update([...widgetPath(pi, wi, 'conditionalOn'), 'widgetId'], e.currentTarget.value)}
+														class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+														{#each phaseWidgets.filter((_, j) => j !== wi) as other}
+															<option value={other.id}>{other.id}</option>
+														{/each}
+													</select>
+												</Field>
+												<Field label="equals value">
+													<input type="text" value={widget.conditionalOn.value}
+														oninput={(e) => update([...widgetPath(pi, wi, 'conditionalOn'), 'value'], e.currentTarget.value)}
+														class="w-full px-2 py-1 border border-gray-300 rounded text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+												</Field>
+											</div>
+										{/if}
+									</div>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				{/if}
 
 				<!-- Phase Completion -->
 				<div class="border-t border-gray-100 pt-3 mt-3">
@@ -687,72 +699,74 @@
 					</div>
 				{/if}
 
-				<!-- Branch Rules -->
-				<div class="border-t border-gray-100 pt-3 mt-3">
-					<div class="flex items-center justify-between mb-2">
-						<h5 class="text-xs font-medium text-gray-500">Branch Rules ({phase.branchRules?.length ?? 0})</h5>
-						<AddButton onclick={() => addBranchRule(pi)} />
-					</div>
-					{#if phase.branchRules?.length}
-						<p class="text-xs text-gray-400 mb-2">Override next phase based on responses. First match wins; fallback is sequential.</p>
-					{/if}
-					{#each phase.branchRules ?? [] as rule, ri}
-						{@const brPath = ['phases', String(pi), 'branchRules', String(ri)]}
-						<div class="border-2 border-gray-300 rounded p-2 mb-2 space-y-2">
-							<div class="flex items-center justify-between">
-								<span class="text-xs text-gray-400">Rule {ri + 1}</span>
-								<button type="button" onclick={() => removeBranchRule(pi, ri)} class="text-xs text-red-500 hover:text-red-700 cursor-pointer">Remove</button>
-							</div>
-							<div class="grid grid-cols-2 gap-2">
-								<Field label="Widget">
-									<select value={rule.condition.widgetId}
-										onchange={(e) => update([...brPath, 'condition', 'widgetId'], e.currentTarget.value)}
-										class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-										<option value="">-- Select --</option>
-										{#each phaseWidgets as w}
-											<option value={w.id}>{w.id}</option>
-										{/each}
-									</select>
-								</Field>
-								<Field label="On stimulus (optional)">
-									<select value={rule.condition.stimulusId ?? ''}
-										onchange={(e) => update([...brPath, 'condition', 'stimulusId'], e.currentTarget.value || undefined)}
-										class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-										<option value="">Any stimulus</option>
-										{#each config.stimuli?.items ?? [] as stim}
-											<option value={stim.id}>{stim.id}</option>
-										{/each}
-									</select>
-								</Field>
-							</div>
-							<div class="grid grid-cols-3 gap-2">
-								<Field label="Operator">
-									<select value={rule.condition.operator ?? 'equals'}
-										onchange={(e) => update([...brPath, 'condition', 'operator'], e.currentTarget.value)}
-										class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-										<option value="equals">equals</option>
-										<option value="not_equals">not equals</option>
-									</select>
-								</Field>
-								<Field label="Value">
-									<input type="text" value={rule.condition.value}
-										oninput={(e) => update([...brPath, 'condition', 'value'], e.currentTarget.value)}
-										class="w-full px-2 py-1 border border-gray-300 rounded text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-								</Field>
-								<Field label="Go to phase">
-									<select value={rule.nextPhaseSlug}
-										onchange={(e) => update([...brPath, 'nextPhaseSlug'], e.currentTarget.value)}
-										class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-										<option value="">-- Select --</option>
-										{#each config.phases.filter((_, j) => j !== pi) as p}
-											<option value={p.slug}>{p.slug}</option>
-										{/each}
-									</select>
-								</Field>
-							</div>
+				<!-- Branch Rules (not on a timeline phase) -->
+				{#if phase.type !== 'timeline'}
+					<div class="border-t border-gray-100 pt-3 mt-3">
+						<div class="flex items-center justify-between mb-2">
+							<h5 class="text-xs font-medium text-gray-500">Branch Rules ({phase.branchRules?.length ?? 0})</h5>
+							<AddButton onclick={() => addBranchRule(pi)} />
 						</div>
-					{/each}
-				</div>
+						{#if phase.branchRules?.length}
+							<p class="text-xs text-gray-400 mb-2">Override next phase based on responses. First match wins; fallback is sequential.</p>
+						{/if}
+						{#each phase.branchRules ?? [] as rule, ri}
+							{@const brPath = ['phases', String(pi), 'branchRules', String(ri)]}
+							<div class="border-2 border-gray-300 rounded p-2 mb-2 space-y-2">
+								<div class="flex items-center justify-between">
+									<span class="text-xs text-gray-400">Rule {ri + 1}</span>
+									<button type="button" onclick={() => removeBranchRule(pi, ri)} class="text-xs text-red-500 hover:text-red-700 cursor-pointer">Remove</button>
+								</div>
+								<div class="grid grid-cols-2 gap-2">
+									<Field label="Widget">
+										<select value={rule.condition.widgetId}
+											onchange={(e) => update([...brPath, 'condition', 'widgetId'], e.currentTarget.value)}
+											class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+											<option value="">-- Select --</option>
+											{#each phaseWidgets as w}
+												<option value={w.id}>{w.id}</option>
+											{/each}
+										</select>
+									</Field>
+									<Field label="On stimulus (optional)">
+										<select value={rule.condition.stimulusId ?? ''}
+											onchange={(e) => update([...brPath, 'condition', 'stimulusId'], e.currentTarget.value || undefined)}
+											class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+											<option value="">Any stimulus</option>
+											{#each config.stimuli?.items ?? [] as stim}
+												<option value={stim.id}>{stim.id}</option>
+											{/each}
+										</select>
+									</Field>
+								</div>
+								<div class="grid grid-cols-3 gap-2">
+									<Field label="Operator">
+										<select value={rule.condition.operator ?? 'equals'}
+											onchange={(e) => update([...brPath, 'condition', 'operator'], e.currentTarget.value)}
+											class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+											<option value="equals">equals</option>
+											<option value="not_equals">not equals</option>
+										</select>
+									</Field>
+									<Field label="Value">
+										<input type="text" value={rule.condition.value}
+											oninput={(e) => update([...brPath, 'condition', 'value'], e.currentTarget.value)}
+											class="w-full px-2 py-1 border border-gray-300 rounded text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+									</Field>
+									<Field label="Go to phase">
+										<select value={rule.nextPhaseSlug}
+											onchange={(e) => update([...brPath, 'nextPhaseSlug'], e.currentTarget.value)}
+											class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+											<option value="">-- Select --</option>
+											{#each config.phases.filter((_, j) => j !== pi) as p}
+												<option value={p.slug}>{p.slug}</option>
+											{/each}
+										</select>
+									</Field>
+								</div>
+							</div>
+						{/each}
+					</div>
+				{/if}
 			</div>
 		</div>
 	{/each}

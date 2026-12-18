@@ -870,3 +870,122 @@ describe('ExperimentConfigSchema', () => {
 		});
 	});
 });
+
+// ---------------------------------------------------------------------------
+// Timeline phases (jsPsych) with pair trials
+// ---------------------------------------------------------------------------
+
+function makeTimelinePhase(timeline: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
+	return {
+		id: 'pairs',
+		slug: 'pairs',
+		type: 'timeline',
+		title: { en: 'Pairs' },
+		completion: { title: { en: 'Done' }, body: { en: 'Thanks' } },
+		timeline: {
+			trialType: 'pair',
+			question: { en: 'Which one is more Sudden?' },
+			choiceLabels: { left: { en: 'Left' }, right: { en: 'Right' } },
+			trials: [
+				{ id: 't1', a: 'm1', b: 'm2', kind: 'dur', pred: 'm1' },
+				{ id: 't2', a: 'm2', b: 'm3', kind: 'start' },
+				{ id: 't1r', a: 'm1', b: 'm2', kind: 'dur', role: 'repeat', of: 't1' }
+			],
+			practice: [{ id: 'pr1', a: 'm1', b: 'm3' }],
+			...timeline
+		},
+		...extra
+	};
+}
+
+function makeTimelineConfig(timeline: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, overrides: Record<string, unknown> = {}) {
+	return makeMinimalConfig({
+		phases: [makeTimelinePhase(timeline, extra)],
+		stimuli: {
+			type: 'motion',
+			items: [
+				{ id: 'm1', type: 'motion', filename: 'm1.json' },
+				{ id: 'm2', type: 'motion', filename: 'm2.json' },
+				{ id: 'm3', type: 'motion', filename: 'm3.json' }
+			]
+		},
+		...overrides
+	});
+}
+
+describe('timeline phase', () => {
+	it('accepts a pair timeline with practice and a repeat', () => {
+		const result = ExperimentConfigSchema.safeParse(makeTimelineConfig());
+		expect(result.success).toBe(true);
+	});
+
+	it('rejects a timeline phase without its timeline', () => {
+		const phase = makeTimelinePhase();
+		delete (phase as Record<string, unknown>).timeline;
+		const result = ExperimentConfigSchema.safeParse(makeTimelineConfig({}, {}, { phases: [phase] }));
+		expect(result.success).toBe(false);
+	});
+
+	it.each([
+		['response widgets', { responseWidgets: [{ id: 'w', type: 'text', label: { en: 'W' } }] }],
+		['a gatekeeper', { gatekeeperQuestion: { initial: { text: { en: 'Go?' }, yesLabel: { en: 'Y' }, noLabel: { en: 'N' } } } }],
+		['a review config', { reviewConfig: { sourcePhase: 'pairs', responseWidgets: [] } }],
+		['skip rules', { skipRules: [{ targetStimulusId: 'm1', condition: { stimulusId: 'm2', widgetId: 'w', value: 'x' } }] }],
+		['branch rules', { branchRules: [{ condition: { widgetId: 'w', value: 'x' }, nextPhaseSlug: 'pairs' }] }]
+	])('rejects a timeline phase that also has %s', (_name, extra) => {
+		const result = ExperimentConfigSchema.safeParse(makeTimelineConfig({}, extra));
+		expect(result.success).toBe(false);
+	});
+
+	// A timeline phase fetches motion files, and the CSP allows fetches only
+	// from the app and Supabase, so a motion file cannot come from an external URL.
+	it('rejects motion stimuli from external URLs', () => {
+		const cfg = makeTimelineConfig();
+		const stimuli = { ...(cfg.stimuli as Record<string, unknown>), source: 'external-urls' };
+		const result = ExperimentConfigSchema.safeParse({ ...cfg, stimuli });
+		expect(result.success).toBe(false);
+	});
+
+	it('rejects a motion item from external URLs in a mixed stimulus set', () => {
+		const result = ExperimentConfigSchema.safeParse(
+			makeMinimalConfig({
+				stimuli: { type: 'mixed', source: 'external-urls', items: [{ id: 'm1', type: 'motion', url: 'https://example.org/m1.json' }] }
+			})
+		);
+		expect(result.success).toBe(false);
+	});
+
+	it('rejects a stimulus-response phase that carries a timeline', () => {
+		const phase = { ...makeTimelinePhase(), type: 'stimulus-response' };
+		const result = ExperimentConfigSchema.safeParse(makeTimelineConfig({}, {}, { phases: [phase] }));
+		expect(result.success).toBe(false);
+	});
+
+	const T = (trials: unknown[], practice: unknown[] = []) => ({ trials, practice });
+	it.each([
+		['a pair naming an unknown stimulus', T([{ id: 't1', a: 'm1', b: 'nope' }])],
+		['a practice pair naming an unknown stimulus', T([{ id: 't1', a: 'm1', b: 'm2' }], [{ id: 'p', a: 'zz', b: 'm2' }])],
+		['a pair of one stimulus with itself', T([{ id: 't1', a: 'm1', b: 'm1' }])],
+		['two trials with the same id', T([{ id: 't1', a: 'm1', b: 'm2' }, { id: 't1', a: 'm2', b: 'm3' }])],
+		['a practice id equal to a trial id', T([{ id: 't1', a: 'm1', b: 'm2' }], [{ id: 't1', a: 'm1', b: 'm3' }])],
+		['a repeat without `of`', T([{ id: 't1', a: 'm1', b: 'm2' }, { id: 'r', a: 'm1', b: 'm2', role: 'repeat' }])],
+		['a repeat of a missing trial', T([{ id: 't1', a: 'm1', b: 'm2' }, { id: 'r', a: 'm1', b: 'm2', role: 'repeat', of: 'zz' }])],
+		['a repeat of a repeat', T([{ id: 't1', a: 'm1', b: 'm2' }, { id: 'r1', a: 'm1', b: 'm2', role: 'repeat', of: 't1' }, { id: 'r2', a: 'm1', b: 'm2', role: 'repeat', of: 'r1' }])],
+		['a repeat whose pair differs from its first showing', T([{ id: 't1', a: 'm1', b: 'm2' }, { id: 'r', a: 'm1', b: 'm3', role: 'repeat', of: 't1' }])],
+		['`of` on a trial that is not a repeat', T([{ id: 't1', a: 'm1', b: 'm2' }, { id: 't2', a: 'm2', b: 'm3', of: 't1' }])],
+		['a prediction outside the pair', T([{ id: 't1', a: 'm1', b: 'm2', pred: 'm3' }])]
+	])('rejects a timeline with %s', (_name, timeline) => {
+		const result = ExperimentConfigSchema.safeParse(makeTimelineConfig(timeline));
+		expect(result.success).toBe(false);
+	});
+
+	it('rejects a timeline phase in a chunked experiment', () => {
+		const cfg = makeTimelineConfig();
+		(cfg.stimuli as Record<string, unknown>).chunking = {
+			enabled: true,
+			chunks: [{ id: 'c1', slug: 'c1', blocks: [{ id: 'b1', stimulusIds: ['m1'] }] }]
+		};
+		const result = ExperimentConfigSchema.safeParse(cfg);
+		expect(result.success).toBe(false);
+	});
+});

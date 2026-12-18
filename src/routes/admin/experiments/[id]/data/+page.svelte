@@ -5,7 +5,7 @@
 	import { withLoadingFlag } from '$lib/utils/enhance';
 	import { configTitle, participantName } from '$lib/utils/admin-display';
 	import { formatDateTime } from '$lib/utils/format-date';
-	import { isStalled } from '$lib/utils/stalled';
+	import { isStalled, gradedSet } from '$lib/utils/stalled';
 
 	let { data, form } = $props();
 
@@ -107,7 +107,12 @@
 	let configPhases = $derived(() => {
 		const cfg = data.experiment.config as Record<string, unknown>;
 		const phases = cfg?.phases as
-			| Array<{ id: string; type: string; title: Record<string, string> }>
+			| Array<{
+					id: string;
+					type: string;
+					title: Record<string, string>;
+					timeline?: { practice?: unknown[]; trials?: unknown[] };
+			  }>
 			| undefined;
 		return phases ?? [];
 	});
@@ -133,17 +138,16 @@
 		return Math.floor((nowMs - new Date(iso).getTime()) / (86400 * 1000));
 	}
 
-	// Phase whose stimulus coverage means "worked through the set". Review phases
-	// are excluded: they key stimulus_id by source-response UUID, so their
-	// coverage has nothing to do with the stimulus list.
-	let gradedPhaseId = $derived(
-		configPhases().find((p) => p.type === 'stimulus-response')?.id ?? null
-	);
+	// Phase whose coverage means "worked through the set", and the size of that
+	// set: see gradedSet in $lib/utils/stalled.
+	let graded = $derived.by(() => {
+		const cfg = data.experiment.config as Record<string, unknown>;
+		return gradedSet(configPhases(), (cfg?.stimuli as { items?: unknown[] })?.items ?? []);
+	});
 
 	let stalledParticipants = $derived.by(() => {
 		const chunked = configChunks().length > 0;
-		const cfg = data.experiment.config as Record<string, unknown>;
-		const totalStimuli = ((cfg?.stimuli as { items?: unknown[] })?.items?.length) ?? 0;
+		const { gradedPhaseId, totalStimuli } = graded;
 		return data.participants.filter((p: ParticipantRow) =>
 			isStalled(
 				{
