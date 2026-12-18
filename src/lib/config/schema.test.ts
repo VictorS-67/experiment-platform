@@ -929,6 +929,7 @@ describe('timeline phase', () => {
 	it.each([
 		['response widgets', { responseWidgets: [{ id: 'w', type: 'text', label: { en: 'W' } }] }],
 		['a gatekeeper', { gatekeeperQuestion: { initial: { text: { en: 'Go?' }, yesLabel: { en: 'Y' }, noLabel: { en: 'N' } } } }],
+		['a review config', { reviewConfig: { sourcePhase: 'pairs', responseWidgets: [] } }],
 		['skip rules', { skipRules: [{ targetStimulusId: 'm1', condition: { stimulusId: 'm2', widgetId: 'w', value: 'x' } }] }],
 		['branch rules', { branchRules: [{ condition: { widgetId: 'w', value: 'x' }, nextPhaseSlug: 'pairs' }] }]
 	])('rejects a timeline phase that also has %s', (_name, extra) => {
