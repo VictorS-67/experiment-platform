@@ -130,14 +130,17 @@ test.describe('P6 chunking', () => {
 	}) => {
 		await registerAndEnterChunk(page);
 
-		// Read the item labels of the current block, in nav order, from the
-		// item nav. A label gains " — <state>" once its item is completed or
-		// skipped; no item is answered between the two reads. The nav is
-		// collapsed by default, so open it with "Jump to…" first; toPass
-		// retries a click that lands before the page has hydrated.
-		const ITEMS_PER_BLOCK = 3; // chunking-config.json: 3 stimuli per block
-		async function readOrder(): Promise<(string | null)[]> {
-			const buttons = page.locator('#stimulus-nav').getByRole('button');
+		// Read the item labels of every block of c1, in nav order. The item
+		// nav lists only the current block, so step through the blocks with
+		// Next, and Continue past the break modal between blocks. A label
+		// gains " — <state>" once its item is completed or skipped; no item is
+		// answered here. The nav is collapsed by default, so open it with
+		// "Jump to…" first; toPass retries a click that lands before the page
+		// has hydrated.
+		const BLOCKS = 3; // chunking-config.json: c1 has 3 blocks of 3 stimuli
+		const ITEMS_PER_BLOCK = 3;
+		const buttons = page.locator('#stimulus-nav').getByRole('button');
+		async function readBlock(): Promise<(string | null)[]> {
 			await expect(async () => {
 				if ((await buttons.count()) === 0) {
 					await page.getByRole('button', { name: /jump to/i }).click();
@@ -145,6 +148,20 @@ test.describe('P6 chunking', () => {
 				await expect(buttons).toHaveCount(ITEMS_PER_BLOCK, { timeout: 1000 });
 			}).toPass();
 			return buttons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+		}
+		async function readOrder(): Promise<(string | null)[]> {
+			const order: (string | null)[] = [];
+			for (let b = 1; b <= BLOCKS; b++) {
+				const block = await readBlock();
+				order.push(...block);
+				if (b === BLOCKS) break;
+				for (let i = 0; i < ITEMS_PER_BLOCK; i++) {
+					await page.getByRole('button', { name: /^next/i }).click();
+				}
+				await page.getByRole('button', { name: /^continue/i }).click();
+				await expect(buttons.first()).not.toHaveAttribute('aria-label', block[0] ?? '');
+			}
+			return order;
 		}
 
 		const first = await readOrder();
