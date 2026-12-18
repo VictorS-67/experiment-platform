@@ -6,7 +6,7 @@
 	the phase's completion text and a button to the next phase or the end.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { JsPsych } from 'jspsych';
 	import { i18n } from '$lib/i18n/index.svelte';
@@ -25,10 +25,11 @@
 		slug: string;
 		phase: PhaseConfigType;
 		participantId: string;
+		participant: { id: string; email: string; registrationData: Record<string, unknown>; registeredAt: string };
 		responses: ResponseRecord[];
 		signedUrls: Record<string, string>;
 	};
-	let { slug, phase, participantId, responses, signedUrls }: Props = $props();
+	let { slug, phase, participantId, participant, responses, signedUrls }: Props = $props();
 
 	let status = $state<'loading' | 'running' | 'done' | 'error'>('loading');
 	let progress = $state('');
@@ -56,14 +57,34 @@
 		return out;
 	}
 
+	// The trials saved so far: those loaded with the page, then each one the
+	// participant answers here.
+	const saved = new Set(untrack(() => responses).map((r) => r.stimulus_id));
+	const anims: Record<string, MotionAnim> = {};
+
+	// Restore the participant and the saved answers from the server data, as
+	// the stimulus phase page does, so the header shows them after a reload.
 	onMount(() => {
-		const saved = new Set(responses.map((r) => r.stimulus_id));
+		participantStore.current = {
+			id: participant.id,
+			experimentId: experiment.id!,
+			email: participant.email,
+			registrationData: participant.registrationData,
+			registeredAt: participant.registeredAt
+		};
+		responseStore.list = responses;
+		responseStore.currentPhaseId = phase.id;
+	});
+
+	// Run the trials not saved yet. Returns a stop function.
+	function run(): () => void {
 		const steps = buildTimelineOrder(timeline, `${participantId}|${phase.id}`);
 		const todo = steps.filter((s) => !saved.has(s.trialId));
 		if (todo.length === 0) {
 			status = 'done';
-			return;
+			return () => {};
 		}
+		status = 'loading';
 		const practice = steps.filter((s) => s.role === 'practice');
 		const main = steps.filter((s) => s.role !== 'practice');
 		let cancelled = false;
@@ -74,13 +95,16 @@
 		Promise.all([
 			import('jspsych'),
 			import('$lib/timeline/pair-plugin'),
-			loadAnims([...new Set(todo.flatMap((s) => [s.a, s.b]))])
+			loadAnims([...new Set(todo.flatMap((s) => [s.a, s.b]))].filter((id) => !anims[id]))
 		]).then(
-			([{ initJsPsych }, { PairPlugin, MessagePlugin }, anims]) => {
+			([{ initJsPsych }, { PairPlugin, MessagePlugin }, loaded]) => {
+				Object.assign(anims, loaded);
 				if (cancelled) return;
 				jsPsych = initJsPsych({
 					display_element: stage,
-					on_finish: () => (status = 'done')
+					on_finish: () => {
+						if (!cancelled) status = 'done';
+					}
 				});
 				const pairTrial = (s: TimelineStep) => ({
 					type: PairPlugin,
@@ -111,6 +135,7 @@
 							responseIndex: 0
 						});
 						responseStore.list = [...responseStore.list, row];
+						saved.add(s.trialId);
 					}
 				});
 				const todoPractice = todo.filter((s) => s.role === 'practice');
@@ -136,7 +161,17 @@
 		return () => {
 			cancelled = true;
 			jsPsych?.abortExperiment();
+			// The plugin's listeners stop once its trial has left the page.
+			stage?.replaceChildren();
 		};
+	}
+
+	// Run on mount, and again when the participant changes the language: a
+	// trial's texts are set when it starts, so the current pair starts again in
+	// the new language. The answers already saved are skipped.
+	$effect(() => {
+		void i18n.language;
+		return untrack(run);
 	});
 
 	async function handleLogout() {

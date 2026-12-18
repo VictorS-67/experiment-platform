@@ -16,6 +16,7 @@
 		slug={$page.params.slug ?? ''}
 		phase={data.phase}
 		participantId={data.participant.id}
+		participant={data.participant}
 		responses={data.responses}
 		signedUrls={data.signedUrls}
 	/>
