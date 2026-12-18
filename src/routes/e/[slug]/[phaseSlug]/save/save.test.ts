@@ -115,9 +115,13 @@ beforeEach(() => {
 					type: 'timeline',
 					timeline: {
 						trialType: 'pair',
+						question: { en: 'Which one is more Sudden?' },
+						choiceLabels: { left: { en: 'Left' }, right: { en: 'Right' } },
 						practice: [{ id: 'pr1', a: 'stim-1', b: 'stim-3' }],
 						trials: [
 							{ id: 't1', a: 'stim-1', b: 'stim-2', kind: 'dur', role: 'main', pred: 'stim-1' },
+							// Stored as written: no role, so the schema's default, main, applies.
+							{ id: 't2', a: 'stim-2', b: 'stim-3' },
 							{ id: 't1r', a: 'stim-1', b: 'stim-2', kind: 'dur', role: 'repeat', of: 't1', pred: 'stim-1' }
 						]
 					}
@@ -226,8 +230,14 @@ describe('POST /e/[slug]/[phaseSlug]/save', () => {
 			});
 		});
 
+		it('saves a trial stored without a role as main, the default of the schema', async () => {
+			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 't2', responseData: { ...pair, left: 'stim-2', right: 'stim-3', chosen: 'stim-3' } }));
+			expect(res.status).toBe(200);
+			expect(savedResponses[0].response_data).toMatchObject({ role: 'main', kind: null, pred: null });
+		});
+
 		it('saves a practice answer as practice', async () => {
-			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 'pr1', responseData: { ...pair, left: 'stim-3', right: 'stim-1', position: -1 } }));
+			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 'pr1', responseData: { ...pair, left: 'stim-3', right: 'stim-1', position: 0 } }));
 			expect(res.status).toBe(200);
 			expect(savedResponses[0].response_data).toMatchObject({ role: 'practice' });
 		});
@@ -247,6 +257,7 @@ describe('POST /e/[slug]/[phaseSlug]/save', () => {
 			['the response time is not whole', { rt: 18.5 }],
 			['the hidden time is missing', { hidden_ms: undefined }],
 			['the position is not a whole number', { position: 'x' }],
+			['the position is negative', { position: -1 }],
 			['an extra key is sent', { note: 'hi' }]
 		])('400 when %s', async (_name, change) => {
 			const res = await callPOST(makeEvent({ phaseId: 'phase-tl', stimulusId: 't1', responseData: { ...pair, ...change } }));

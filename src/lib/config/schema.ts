@@ -745,6 +745,8 @@ export type ChunkingConfigType = z.infer<typeof ChunkingConfig>;
 export type ChunkConfigType = z.infer<typeof ChunkConfig>;
 export type BlockConfigType = z.infer<typeof BlockConfig>;
 export type TimelineConfigType = z.infer<typeof TimelineConfig>;
+// The save endpoint parses a stored timeline with it, to read the defaults.
+export { TimelineConfig as TimelineConfigSchema };
 
 // Re-exported for the StimulusItem schema so admin code (e.g. bulk import)
 // can validate single items against the same shape used in the experiment
