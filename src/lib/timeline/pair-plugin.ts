@@ -88,26 +88,61 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 		];
 		const stop = playTogether(views);
 
+		// Time counts only while the page is visible: the response time leaves
+		// out the hidden time, and the buttons wake after `minView` seconds of
+		// visible viewing. A trial can start while the page is hidden.
 		const t0 = performance.now();
-		let hidden = 0, hidAt = 0, busy = false, open = minView <= 0;
-		const onVis = () => {
-			if (document.hidden) hidAt = performance.now();
-			else if (hidAt) { hidden += performance.now() - hidAt; hidAt = 0; }
-		};
-		document.addEventListener('visibilitychange', onVis);
-		const wake = window.setTimeout(() => {
+		let hidden = 0, hiddenSince: number | null = document.hidden ? t0 : null;
+		let busy = false, open = minView <= 0, wake = 0;
+		const visibleMs = () => performance.now() - t0 - hidden;
+		const armWake = () => {
+			window.clearTimeout(wake);
+			if (open || hiddenSince !== null) return;
+			const left = minView * 1000 - visibleMs();
+			if (left > 0) {
+				wake = window.setTimeout(armWake, left);
+				return;
+			}
 			open = true;
 			for (const b of Object.values(buttons)) b.disabled = false;
 			note.textContent = '';
-		}, minView * 1000);
+		};
+		// jsPsych's abortExperiment ends a trial without the plugin: a listener
+		// that finds the trial gone from the page cleans up after it.
+		const cleanup = () => {
+			stop();
+			window.clearTimeout(wake);
+			document.removeEventListener('visibilitychange', onVis);
+			window.removeEventListener('keydown', onKey);
+		};
+		const gone = () => {
+			if (root.isConnected) return false;
+			cleanup();
+			return true;
+		};
+		const onVis = () => {
+			if (gone()) return;
+			if (document.hidden) hiddenSince ??= performance.now();
+			else if (hiddenSince !== null) {
+				hidden += performance.now() - hiddenSince;
+				hiddenSince = null;
+			}
+			armWake();
+		};
+		document.addEventListener('visibilitychange', onVis);
+		armWake();
+		let pick: (side: 'left' | 'right') => void = () => {};
+		// Arrow keys answer, but not while a form control (such as the
+		// language select) has the focus, and not on a key held down.
+		const onKey = (e: KeyboardEvent) => {
+			if (gone() || e.repeat) return;
+			const target = e.target as HTMLElement | null;
+			if (target?.closest?.('select, input, textarea') || target?.isContentEditable) return;
+			if (e.key === 'ArrowLeft') pick('left');
+			else if (e.key === 'ArrowRight') pick('right');
+		};
 
 		return new Promise<void>((resolve) => {
-			const cleanup = () => {
-				stop();
-				window.clearTimeout(wake);
-				document.removeEventListener('visibilitychange', onVis);
-				window.removeEventListener('keydown', onKey);
-			};
 			const submit = async (choice: PairChoice) => {
 				busy = true;
 				for (const b of Object.values(buttons)) b.disabled = true;
@@ -115,6 +150,7 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 				try {
 					await (trial.save as (c: PairChoice) => Promise<unknown>)(choice);
 				} catch {
+					if (gone()) return;
 					note.replaceChildren(el('span', 'tl-error', trial.error_label + ' '));
 					const retry = el('button', 'tl-btn tl-retry', trial.retry_label);
 					retry.type = 'button';
@@ -122,19 +158,16 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 					note.appendChild(retry);
 					return;
 				}
+				if (gone()) return;
 				cleanup();
 				display.replaceChildren();
 				this.jsPsych.finishTrial(choice);
 				resolve();
 			};
-			const pick = (side: 'left' | 'right') => {
+			pick = (side: 'left' | 'right') => {
 				if (!open || busy) return;
-				const rt = Math.round(performance.now() - t0 - hidden);
+				const rt = Math.round(visibleMs());
 				submit({ chosen: side === 'left' ? trial.left_id : trial.right_id, side, rt, hidden_ms: Math.round(hidden) });
-			};
-			const onKey = (e: KeyboardEvent) => {
-				if (e.key === 'ArrowLeft') pick('left');
-				else if (e.key === 'ArrowRight') pick('right');
 			};
 			window.addEventListener('keydown', onKey);
 			buttons.left.onclick = () => pick('left');

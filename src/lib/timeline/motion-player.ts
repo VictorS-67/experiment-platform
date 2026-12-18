@@ -57,7 +57,7 @@ export function decodeMotion(anim: MotionAnim): Decoded {
 /** The camera when a config names none: front view, 260 px high. */
 export const DEFAULT_VIEW = { yaw: 0, height: 260 } as const;
 
-export type MotionView = { draw(t: number): void; resize(): void; duration: number };
+export type MotionView = { draw(t: number): void; resize(): void; attached(): boolean; duration: number };
 
 /** A canvas in `host` that draws `anim` at time t (seconds, looped). */
 export function createMotionView(host: HTMLElement, anim: MotionAnim, opts: { yaw: number; height: number; label: string }): MotionView {
@@ -171,23 +171,31 @@ export function createMotionView(host: HTMLElement, anim: MotionAnim, opts: { ya
 	}
 
 	resize();
-	return { draw, resize, duration: A.dur };
+	return { draw, resize, attached: () => canvas.isConnected, duration: A.dur };
 }
 
-/** Play several views on one clock, so they stay in sync. Returns stop(). */
+/**
+ * Play several views on one clock, so they stay in sync. Returns stop(). The
+ * loop also stops by itself once a view's canvas has left the page.
+ */
 export function playTogether(views: MotionView[]): () => void {
 	const t0 = performance.now();
 	let raf = 0;
+	const onResize = () => views.forEach((v) => v.resize());
+	const stop = () => {
+		cancelAnimationFrame(raf);
+		window.removeEventListener('resize', onResize);
+	};
 	const frame = (now: number) => {
+		if (!views.every((v) => v.attached())) {
+			stop();
+			return;
+		}
 		const t = (now - t0) / 1000;
 		for (const v of views) v.draw(t);
 		raf = requestAnimationFrame(frame);
 	};
 	raf = requestAnimationFrame(frame);
-	const onResize = () => views.forEach((v) => v.resize());
 	window.addEventListener('resize', onResize);
-	return () => {
-		cancelAnimationFrame(raf);
-		window.removeEventListener('resize', onResize);
-	};
+	return stop;
 }
