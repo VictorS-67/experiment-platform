@@ -136,9 +136,26 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	const before = await snap();
 	await expect.poll(async () => (await snap()).every((url, i) => url !== before[i])).toBe(true);
 	await page.getByRole('button', { name: 'Left' }).click();
+	await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+
+	// --- A slow Japanese load that arrives after the switch back to English
+	//     leaves the English texts in place ---
+	const language = page.getByRole('combobox');
+	let releaseJa = () => {};
+	const jaHeld = new Promise<void>((resolve) => (releaseJa = resolve));
+	await page.route('**/platform/ja.json*', async (route) => {
+		await jaHeld;
+		await route.continue();
+	});
+	await language.selectOption('ja');
+	await language.selectOption('en');
+	releaseJa();
+	await page.waitForResponse('**/platform/ja.json*');
+	await page.waitForTimeout(300);
+	await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+	await page.unroute('**/platform/ja.json*');
 
 	// --- The end-of-practice message follows a language change, and stays ---
-	const language = page.getByRole('combobox');
 	await language.selectOption('ja');
 	await expect(page.getByText('練習は以上です。これから本番が始まります。')).toBeVisible();
 	await language.selectOption('en');
