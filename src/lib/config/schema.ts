@@ -731,6 +731,8 @@ export type LocalizedStringType = z.infer<typeof LocalizedString>;
 export type ChunkingConfigType = z.infer<typeof ChunkingConfig>;
 export type ChunkConfigType = z.infer<typeof ChunkConfig>;
 export type BlockConfigType = z.infer<typeof BlockConfig>;
+export type TimelineConfigType = z.infer<typeof TimelineConfig>;
+export type PairTrialType = z.infer<typeof PairTrial>;
 
 // Re-exported for the StimulusItem schema so admin code (e.g. bulk import)
 // can validate single items against the same shape used in the experiment
