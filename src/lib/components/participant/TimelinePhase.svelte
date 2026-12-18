@@ -8,14 +8,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { initJsPsych } from 'jspsych';
+	import type { JsPsych } from 'jspsych';
 	import { i18n } from '$lib/i18n/index.svelte';
 	import { experiment } from '$lib/stores/experiment.svelte';
 	import { participantStore } from '$lib/stores/participant.svelte';
 	import { responseStore } from '$lib/stores/responses.svelte';
 	import Header from '$lib/components/layout/Header.svelte';
 	import { buildTimelineOrder, type TimelineStep } from '$lib/timeline/order';
-	import { PairPlugin, MessagePlugin, type PairChoice } from '$lib/timeline/pair-plugin';
+	import type { PairChoice } from '$lib/timeline/pair-plugin';
 	import type { MotionAnim } from '$lib/timeline/motion-player';
 	import { persistResponse } from '$lib/services/response-save';
 	import type { PhaseConfigType } from '$lib/config/schema';
@@ -67,10 +67,16 @@
 		const practice = steps.filter((s) => s.role === 'practice');
 		const main = steps.filter((s) => s.role !== 'practice');
 		let cancelled = false;
-		let jsPsych: ReturnType<typeof initJsPsych> | null = null;
+		let jsPsych: JsPsych | null = null;
 
-		loadAnims([...new Set(todo.flatMap((s) => [s.a, s.b]))]).then(
-			(anims) => {
+		// jsPsych reads `window` when it loads, so it is imported here, in the
+		// browser only, and never during server rendering.
+		Promise.all([
+			import('jspsych'),
+			import('$lib/timeline/pair-plugin'),
+			loadAnims([...new Set(todo.flatMap((s) => [s.a, s.b]))])
+		]).then(
+			([{ initJsPsych }, { PairPlugin, MessagePlugin }, anims]) => {
 				if (cancelled) return;
 				jsPsych = initJsPsych({
 					display_element: stage,
@@ -122,7 +128,7 @@
 				jsPsych.run(tl as Parameters<typeof jsPsych.run>[0]);
 			},
 			(e) => {
-				console.error('timeline: failed to load stimuli', e);
+				console.error('timeline: failed to load jsPsych or the stimuli', e);
 				if (!cancelled) status = 'error';
 			}
 		);
