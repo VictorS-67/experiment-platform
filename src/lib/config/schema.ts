@@ -350,7 +350,8 @@ const TimelineConfig = z.object({
 		height: z.number().int().positive().default(DEFAULT_VIEW.height)
 	}).default({ ...DEFAULT_VIEW }),
 	randomizeSides: z.boolean().default(true),
-	// A repeat stands at least this many trials after its first showing.
+	// A repeat stands at least this many trials (and at least 1) after its first
+	// showing; when the list is too short for that, it comes last.
 	repeatMinDistance: z.number().int().min(0).default(10),
 	practice: z.array(PracticeTrial).default([]),
 	trials: z.array(PairTrial).min(1)

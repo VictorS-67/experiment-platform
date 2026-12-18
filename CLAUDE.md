@@ -250,7 +250,7 @@ This is load-bearing on three Driver.js implementation details: the `arrow-none`
 `signStimuliUrls` accepts an `idFilter` so the tutorial signs only the sample stimulus, not every stimulus in the experiment. Keep this filter on tutorial code paths.
 
 ### jsPsych loads in the browser only
-`jspsych` reads `window` when its module loads, so a top-level import breaks server rendering of any page that imports it. [TimelinePhase.svelte](src/lib/components/participant/TimelinePhase.svelte) imports `jspsych` and `$lib/timeline/pair-plugin` with `await import()` inside `onMount`, and only types at the top. Keep it that way, and keep `$lib/config/schema.ts` free of imports that reach jsPsych: the `tsx` config scripts and the server load it.
+`jspsych` reads `window` when its module loads, so a top-level import breaks server rendering of any page that imports it. [TimelinePhase.svelte](src/lib/components/participant/TimelinePhase.svelte) imports `jspsych` and `$lib/timeline/pair-plugin` with `await import()` inside `onMount`, and only types at the top; the event names it needs at the top live in `$lib/timeline/events.ts`, which imports nothing. Keep it that way, and keep `$lib/config/schema.ts` free of imports that reach jsPsych: the `tsx` config scripts and the server load it.
 
 ## Credentials
 
