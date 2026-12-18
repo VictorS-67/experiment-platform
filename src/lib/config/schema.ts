@@ -309,11 +309,57 @@ const BranchRule = z.object({
 	nextPhaseSlug: z.string()
 });
 
+// Timeline phases are run by jsPsych: a fixed list of trials, shown one after
+// another in an order seeded per participant (see $lib/timeline/order.ts).
+// The only trial type so far is `pair`: two stimuli side by side, played in
+// sync, and a two-alternative choice between them. Each trial is saved as one
+// response row whose stimulus_id is the trial id.
+const PairTrial = z.object({
+	id: z.string(),
+	a: z.string(),
+	b: z.string(),
+	// Free label of the comparison the pair tests, carried into the data.
+	kind: z.string().optional(),
+	// main: shown once; catch: an obvious pair, to check attention; repeat: a
+	// second showing of trial `of`, with the sides swapped.
+	role: z.enum(['main', 'catch', 'repeat']).default('main'),
+	of: z.string().optional(),
+	// The stimulus the pair's hypothesis predicts (for a catch pair: the
+	// expected answer). Carried into the data for analysis; never shown.
+	pred: z.string().optional()
+});
+
+const PracticeTrial = z.object({
+	id: z.string(),
+	a: z.string(),
+	b: z.string()
+});
+
+const TimelineConfig = z.object({
+	trialType: z.literal('pair'),
+	question: LocalizedString,
+	choiceLabels: z.object({ left: LocalizedString, right: LocalizedString }),
+	waitLabel: LocalizedString.optional(),
+	practiceEndText: LocalizedString.optional(),
+	// The choice buttons wake up after this many seconds of viewing.
+	minViewSeconds: z.number().min(0).default(0),
+	// Camera of motion stimuli: yaw in degrees (90 = side view) and height in px.
+	view: z.object({
+		yaw: z.number().default(0),
+		height: z.number().int().positive().default(260)
+	}).default({ yaw: 0, height: 260 }),
+	randomizeSides: z.boolean().default(true),
+	// A repeat stands at least this many trials after its first showing.
+	repeatMinDistance: z.number().int().min(0).default(10),
+	practice: z.array(PracticeTrial).default([]),
+	trials: z.array(PairTrial).min(1)
+});
+
 const PhaseConfig = z
 	.object({
 		id: z.string(),
 		slug: z.string(),
-		type: z.enum(['stimulus-response', 'review']),
+		type: z.enum(['stimulus-response', 'review', 'timeline']),
 		title: LocalizedString,
 		introduction: z.object({
 			title: LocalizedString,
@@ -322,6 +368,7 @@ const PhaseConfig = z
 		gatekeeperQuestion: GatekeeperQuestion.optional(),
 		responseWidgets: z.array(ResponseWidget).default([]),
 		reviewConfig: ReviewConfig.optional(),
+		timeline: TimelineConfig.optional(),
 		stimulusOrder: z.enum(['sequential', 'random', 'random-per-participant']).default('sequential'),
 		allowRevisit: z.boolean().default(true),
 		allowMultipleResponses: z.boolean().default(false),
@@ -345,6 +392,40 @@ const PhaseConfig = z
 				path: ['reviewConfig'],
 				message: `stimulus-response phase '${phase.id}' must not have reviewConfig`
 			});
+		}
+		if (phase.type === 'timeline' && !phase.timeline) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['timeline'],
+				message: `timeline phase '${phase.id}' requires timeline`
+			});
+		}
+		if (phase.type !== 'timeline' && phase.timeline) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['timeline'],
+				message: `${phase.type} phase '${phase.id}' must not have timeline`
+			});
+		}
+		// A timeline phase is run by jsPsych alone: the per-stimulus features of
+		// the other phase types would be silently ignored, so refuse them.
+		if (phase.type === 'timeline') {
+			const foreign: Array<[keyof typeof phase, boolean]> = [
+				['responseWidgets', phase.responseWidgets.length > 0],
+				['gatekeeperQuestion', !!phase.gatekeeperQuestion],
+				['reviewConfig', !!phase.reviewConfig],
+				['skipRules', !!phase.skipRules?.length],
+				['branchRules', !!phase.branchRules?.length]
+			];
+			for (const [key, present] of foreign) {
+				if (present) {
+					ctx.addIssue({
+						code: 'custom',
+						path: [key],
+						message: `timeline phase '${phase.id}' must not have ${key}`
+					});
+				}
+			}
 		}
 		// A gatekeeper with no prompt at all can never render — always a mistake.
 		const gate = phase.gatekeeperQuestion;
@@ -377,7 +458,8 @@ const StimulusMetadataValue = z.union([z.string(), z.number(), z.boolean(), z.nu
 
 const StimulusItem = z.object({
 	id: z.string(),
-	type: z.enum(['video', 'image', 'audio', 'text']).optional(),
+	// motion: an animation in the stick-figure player's JSON format.
+	type: z.enum(['video', 'image', 'audio', 'text', 'motion']).optional(),
 	url: z.string().optional(),
 	filename: z.string().optional(),
 	label: LocalizedString.optional(),
@@ -420,7 +502,7 @@ const ChunkingConfig = z.object({
 });
 
 const StimuliConfig = z.object({
-	type: z.enum(['video', 'image', 'audio', 'text', 'mixed']),
+	type: z.enum(['video', 'image', 'audio', 'text', 'motion', 'mixed']),
 	source: z.enum(['upload', 'external-urls', 'supabase-storage']).default('supabase-storage'),
 	storagePath: z.string().optional(),
 	messageTemplate: z.string().optional(),
@@ -540,6 +622,61 @@ export const ExperimentConfigSchema = z
 					});
 				}
 			}
+		}
+
+		// Timeline phases: every pair names two different real stimuli, ids are
+		// unique within the phase (they become response stimulus_ids), and a
+		// repeat points at the first showing of the same pair.
+		for (let i = 0; i < cfg.phases.length; i++) {
+			const tl = cfg.phases[i].timeline;
+			if (!tl || cfg.phases[i].type !== 'timeline') continue;
+			const at = (...rest: (string | number)[]) => ['phases', i, 'timeline', ...rest];
+			if (cfg.stimuli.chunking?.enabled) {
+				ctx.addIssue({
+					code: 'custom',
+					path: ['phases', i, 'type'],
+					message: `timeline phase '${cfg.phases[i].id}' cannot be used in a chunked experiment`
+				});
+			}
+			const seen = new Set<string>();
+			const groups: Array<['practice' | 'trials', Array<{ id: string; a: string; b: string }>]> = [
+				['practice', tl.practice],
+				['trials', tl.trials]
+			];
+			for (const [list, trials] of groups) {
+				trials.forEach((t, j) => {
+					if (seen.has(t.id)) {
+						ctx.addIssue({ code: 'custom', path: at(list, j, 'id'), message: `duplicate trial id '${t.id}'` });
+					}
+					seen.add(t.id);
+					for (const side of ['a', 'b'] as const) {
+						if (!stimulusIds.has(t[side])) {
+							ctx.addIssue({ code: 'custom', path: at(list, j, side), message: `trial '${t.id}' names unknown stimulus '${t[side]}'` });
+						}
+					}
+					if (t.a === t.b) {
+						ctx.addIssue({ code: 'custom', path: at(list, j, 'b'), message: `trial '${t.id}' pairs '${t.a}' with itself` });
+					}
+				});
+			}
+			const byId = new Map(tl.trials.map((t) => [t.id, t]));
+			tl.trials.forEach((t, j) => {
+				if (t.pred !== undefined && t.pred !== t.a && t.pred !== t.b) {
+					ctx.addIssue({ code: 'custom', path: at('trials', j, 'pred'), message: `trial '${t.id}' predicts '${t.pred}', which is not in its pair` });
+				}
+				if (t.role !== 'repeat') {
+					if (t.of !== undefined) {
+						ctx.addIssue({ code: 'custom', path: at('trials', j, 'of'), message: `trial '${t.id}' has 'of' but is not a repeat` });
+					}
+					return;
+				}
+				const first = t.of === undefined ? undefined : byId.get(t.of);
+				if (!first || first.role === 'repeat') {
+					ctx.addIssue({ code: 'custom', path: at('trials', j, 'of'), message: `repeat '${t.id}' must name a trial that is not a repeat` });
+				} else if (new Set([first.a, first.b, t.a, t.b]).size !== 2) {
+					ctx.addIssue({ code: 'custom', path: at('trials', j, 'b'), message: `repeat '${t.id}' must show the same pair as '${first.id}'` });
+				}
+			});
 		}
 
 		// Chunking blocks must reference real stimuli.
