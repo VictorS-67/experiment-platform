@@ -8,13 +8,33 @@
  *
  * MessagePlugin: a text and one button (the end of the practice).
  *
- * Text parameters are plain strings, set with textContent.
+ * Texts come from a `texts` function, read when the trial starts and again
+ * on a `timeline-relabel` event at the trial's root element: the page sends
+ * it when the participant changes the language, and the trial goes on in the
+ * new language. A `timeline-abort` event at the root stops the trial's
+ * listeners and animation: the page sends it before jsPsych's
+ * abortExperiment, which ends a trial without the plugin. Texts are set with
+ * textContent.
  */
 
 import { ParameterType, type JsPsych, type JsPsychPlugin, type TrialType } from 'jspsych';
 import { createMotionView, playTogether, DEFAULT_VIEW, type MotionAnim } from './motion-player';
+import { RELABEL_EVENT, ABORT_EVENT } from './events';
 
 export type PairChoice = { chosen: string; side: 'left' | 'right'; rt: number; hidden_ms: number };
+
+export type PairTexts = {
+	question: string;
+	left_label: string;
+	right_label: string;
+	wait_label: string;
+	error_label: string;
+	retry_label: string;
+	figure_label: string;
+};
+
+export type MessageTexts = { text: string; button_label: string };
+
 
 const pairInfo = {
 	name: 'motion-pair',
@@ -24,14 +44,8 @@ const pairInfo = {
 		right_id: { type: ParameterType.STRING, default: undefined },
 		left_anim: { type: ParameterType.OBJECT, default: undefined },
 		right_anim: { type: ParameterType.OBJECT, default: undefined },
-		question: { type: ParameterType.STRING, default: '' },
-		left_label: { type: ParameterType.STRING, default: 'Left' },
-		right_label: { type: ParameterType.STRING, default: 'Right' },
-		wait_label: { type: ParameterType.STRING, default: '' },
-		error_label: { type: ParameterType.STRING, default: 'Failed to save. Please try again.' },
-		retry_label: { type: ParameterType.STRING, default: 'Try again' },
+		texts: { type: ParameterType.FUNCTION, default: undefined },
 		min_view_s: { type: ParameterType.FLOAT, default: 0 },
-		figure_label: { type: ParameterType.STRING, default: '' },
 		yaw: { type: ParameterType.FLOAT, default: DEFAULT_VIEW.yaw },
 		height: { type: ParameterType.INT, default: DEFAULT_VIEW.height },
 		save: { type: ParameterType.FUNCTION, default: undefined }
@@ -59,41 +73,64 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 
 	trial(display: HTMLElement, trial: TrialType<PairInfo>): Promise<void> {
 		display.replaceChildren();
+		const texts = trial.texts as () => PairTexts;
 		const minView = trial.min_view_s ?? 0;
-		const cam = { yaw: trial.yaw ?? DEFAULT_VIEW.yaw, height: trial.height ?? DEFAULT_VIEW.height, label: trial.figure_label ?? '' };
 		const root = el('div', 'tl-pair');
-		root.appendChild(el('p', 'tl-question', trial.question));
+		const question = el('p', 'tl-question');
+		root.appendChild(question);
 		const stage = el('div', 'tl-stage');
 		const hosts = [el('div', 'tl-motion'), el('div', 'tl-motion')];
 		hosts.forEach((h) => stage.appendChild(h));
 		root.appendChild(stage);
 		const choose = el('div', 'tl-choose');
-		const buttons = {
-			left: el('button', 'tl-btn', trial.left_label),
-			right: el('button', 'tl-btn', trial.right_label)
-		};
+		const buttons = { left: el('button', 'tl-btn'), right: el('button', 'tl-btn') };
 		for (const b of Object.values(buttons)) {
 			b.type = 'button';
 			b.disabled = minView > 0;
 			choose.appendChild(b);
 		}
 		root.appendChild(choose);
-		const note = el('p', 'tl-note', minView > 0 ? trial.wait_label : '');
+		// The note under the buttons: the wait text, a failed save's error and
+		// retry button, or nothing.
+		const note = el('p', 'tl-note');
+		const error = el('span', 'tl-error');
+		const retry = el('button', 'tl-btn tl-retry');
+		retry.type = 'button';
+		let noteState: 'wait' | 'error' | 'none' = minView > 0 ? 'wait' : 'none';
 		root.appendChild(note);
 		display.appendChild(root);
 
+		const cam = { yaw: trial.yaw ?? DEFAULT_VIEW.yaw, height: trial.height ?? DEFAULT_VIEW.height, label: texts().figure_label };
 		const views = [
 			createMotionView(hosts[0], trial.left_anim as MotionAnim, cam),
 			createMotionView(hosts[1], trial.right_anim as MotionAnim, cam)
 		];
 		const stop = playTogether(views);
 
+		const paint = () => {
+			const t = texts();
+			question.textContent = t.question;
+			buttons.left.textContent = t.left_label;
+			buttons.right.textContent = t.right_label;
+			for (const c of root.querySelectorAll('canvas')) c.setAttribute('aria-label', t.figure_label);
+			error.textContent = t.error_label + ' ';
+			retry.textContent = t.retry_label;
+			if (noteState === 'wait') note.textContent = t.wait_label;
+		};
+		const setNote = (state: typeof noteState) => {
+			noteState = state;
+			if (state === 'error') note.replaceChildren(error, retry);
+			else note.replaceChildren();
+			paint();
+		};
+		paint();
+
 		// Time counts only while the page is visible: the response time leaves
 		// out the hidden time, and the buttons wake after `minView` seconds of
 		// visible viewing. A trial can start while the page is hidden.
 		const t0 = performance.now();
 		let hidden = 0, hiddenSince: number | null = document.hidden ? t0 : null;
-		let busy = false, open = minView <= 0, wake = 0;
+		let busy = false, open = minView <= 0, wake = 0, ended = false;
 		const visibleMs = () => performance.now() - t0 - hidden;
 		const armWake = () => {
 			window.clearTimeout(wake);
@@ -105,23 +142,9 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 			}
 			open = true;
 			for (const b of Object.values(buttons)) b.disabled = false;
-			note.textContent = '';
-		};
-		// jsPsych's abortExperiment ends a trial without the plugin: a listener
-		// that finds the trial gone from the page cleans up after it.
-		const cleanup = () => {
-			stop();
-			window.clearTimeout(wake);
-			document.removeEventListener('visibilitychange', onVis);
-			window.removeEventListener('keydown', onKey);
-		};
-		const gone = () => {
-			if (root.isConnected) return false;
-			cleanup();
-			return true;
+			setNote('none');
 		};
 		const onVis = () => {
-			if (gone()) return;
 			if (document.hidden) hiddenSince ??= performance.now();
 			else if (hiddenSince !== null) {
 				hidden += performance.now() - hiddenSince;
@@ -129,36 +152,46 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 			}
 			armWake();
 		};
-		document.addEventListener('visibilitychange', onVis);
-		armWake();
 		let pick: (side: 'left' | 'right') => void = () => {};
-		// Arrow keys answer, but not while a form control (such as the
-		// language select) has the focus, and not on a key held down.
+		// Arrow keys answer, but not while a select, an input or a text area
+		// (such as the language select) has the focus, and not on a key held
+		// down. A focused button does not stop them.
 		const onKey = (e: KeyboardEvent) => {
-			if (gone() || e.repeat) return;
+			if (e.repeat) return;
 			const target = e.target as HTMLElement | null;
 			if (target?.closest?.('select, input, textarea') || target?.isContentEditable) return;
 			if (e.key === 'ArrowLeft') pick('left');
 			else if (e.key === 'ArrowRight') pick('right');
 		};
+		const cleanup = () => {
+			ended = true;
+			stop();
+			window.clearTimeout(wake);
+			document.removeEventListener('visibilitychange', onVis);
+			window.removeEventListener('keydown', onKey);
+			root.removeEventListener(RELABEL_EVENT, paint);
+			root.removeEventListener(ABORT_EVENT, cleanup);
+		};
+		document.addEventListener('visibilitychange', onVis);
+		window.addEventListener('keydown', onKey);
+		root.addEventListener(RELABEL_EVENT, paint);
+		root.addEventListener(ABORT_EVENT, cleanup);
+		armWake();
 
 		return new Promise<void>((resolve) => {
 			const submit = async (choice: PairChoice) => {
 				busy = true;
 				for (const b of Object.values(buttons)) b.disabled = true;
-				note.textContent = '';
+				setNote('none');
 				try {
 					await (trial.save as (c: PairChoice) => Promise<unknown>)(choice);
 				} catch {
-					if (gone()) return;
-					note.replaceChildren(el('span', 'tl-error', trial.error_label + ' '));
-					const retry = el('button', 'tl-btn tl-retry', trial.retry_label);
-					retry.type = 'button';
+					if (ended) return;
 					retry.onclick = () => submit(choice);
-					note.appendChild(retry);
+					setNote('error');
 					return;
 				}
-				if (gone()) return;
+				if (ended) return;
 				cleanup();
 				display.replaceChildren();
 				this.jsPsych.finishTrial(choice);
@@ -169,7 +202,6 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 				const rt = Math.round(visibleMs());
 				submit({ chosen: side === 'left' ? trial.left_id : trial.right_id, side, rt, hidden_ms: Math.round(hidden) });
 			};
-			window.addEventListener('keydown', onKey);
 			buttons.left.onclick = () => pick('left');
 			buttons.right.onclick = () => pick('right');
 		});
@@ -180,8 +212,7 @@ const messageInfo = {
 	name: 'timeline-message',
 	version: '0.1.0',
 	parameters: {
-		text: { type: ParameterType.STRING, default: '' },
-		button_label: { type: ParameterType.STRING, default: 'Continue' }
+		texts: { type: ParameterType.FUNCTION, default: undefined }
 	},
 	data: {}
 } as const;
@@ -194,15 +225,24 @@ export class MessagePlugin implements JsPsychPlugin<MessageInfo> {
 
 	trial(display: HTMLElement, trial: TrialType<MessageInfo>) {
 		display.replaceChildren();
+		const texts = trial.texts as () => MessageTexts;
 		const root = el('div', 'tl-message');
-		root.appendChild(el('p', 'tl-question', trial.text));
-		const b = el('button', 'tl-btn', trial.button_label);
-		b.type = 'button';
-		b.onclick = () => {
+		const text = el('p', 'tl-question');
+		const button = el('button', 'tl-btn');
+		button.type = 'button';
+		const paint = () => {
+			const t = texts();
+			text.textContent = t.text;
+			button.textContent = t.button_label;
+		};
+		paint();
+		root.addEventListener(RELABEL_EVENT, paint);
+		button.onclick = () => {
+			root.removeEventListener(RELABEL_EVENT, paint);
 			display.replaceChildren();
 			this.jsPsych.finishTrial({});
 		};
-		root.appendChild(b);
+		root.append(text, button);
 		display.appendChild(root);
 	}
 }

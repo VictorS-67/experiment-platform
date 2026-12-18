@@ -15,7 +15,8 @@
 	import { responseStore } from '$lib/stores/responses.svelte';
 	import Header from '$lib/components/layout/Header.svelte';
 	import { buildTimelineOrder, type TimelineStep } from '$lib/timeline/order';
-	import type { PairChoice } from '$lib/timeline/pair-plugin';
+	import type { PairChoice, PairTexts, MessageTexts } from '$lib/timeline/pair-plugin';
+	import { RELABEL_EVENT, ABORT_EVENT } from '$lib/timeline/events';
 	import type { MotionAnim } from '$lib/timeline/motion-player';
 	import { persistResponse } from '$lib/services/response-save';
 	import type { PhaseConfigType } from '$lib/config/schema';
@@ -32,7 +33,6 @@
 	let { slug, phase, participantId, participant, responses, signedUrls }: Props = $props();
 
 	let status = $state<'loading' | 'running' | 'done' | 'error'>('loading');
-	let progress = $state('');
 	let stage: HTMLDivElement;
 
 	const timeline = $derived(phase.timeline!);
@@ -57,14 +57,46 @@
 		return out;
 	}
 
-	// The trials saved so far: those loaded with the page, then each one the
-	// participant answers here.
-	const saved = new Set(untrack(() => responses).map((r) => r.stimulus_id));
-	const anims: Record<string, MotionAnim> = {};
+	// The texts of the trials, in the current language. A change of language,
+	// or the late arrival of its platform translations, relabels the trial on
+	// screen (see the effect below); the trial goes on.
+	const pairTexts = $derived<PairTexts>({
+		question: i18n.localized(timeline.question),
+		left_label: i18n.localized(timeline.choiceLabels.left),
+		right_label: i18n.localized(timeline.choiceLabels.right),
+		wait_label: i18n.localized(timeline.waitLabel, i18n.platform('timeline.wait')),
+		error_label: i18n.platform('survey.save_error'),
+		retry_label: i18n.platform('timeline.retry'),
+		figure_label: i18n.platform('timeline.figure_label')
+	});
+	const messageTexts = $derived<MessageTexts>({
+		text: i18n.localized(timeline.practiceEndText, i18n.platform('timeline.practice_end')),
+		button_label: i18n.platform('timeline.start')
+	});
+	// The step on screen, for the progress line: null during the message.
+	let current = $state<{ practice: boolean; n: number; total: number } | null>(null);
+	const progress = $derived(
+		!current
+			? ''
+			: current.practice
+				? i18n.platform('timeline.practice_progress', { n: current.n, total: current.total })
+				: i18n.platform('timeline.progress', { n: current.n, total: current.total })
+	);
 
-	// Restore the participant and the saved answers from the server data, as
-	// the stimulus phase page does, so the header shows them after a reload.
+	$effect(() => {
+		void pairTexts;
+		void messageTexts;
+		untrack(() => {
+			for (const root of stage?.querySelectorAll('.tl-pair, .tl-message') ?? []) {
+				root.dispatchEvent(new Event(RELABEL_EVENT));
+			}
+		});
+	});
+
 	onMount(() => {
+		// Restore the participant and the saved answers from the server data,
+		// as the stimulus phase page does, so the header shows them after a
+		// reload.
 		participantStore.current = {
 			id: participant.id,
 			experimentId: experiment.id!,
@@ -74,17 +106,15 @@
 		};
 		responseStore.list = responses;
 		responseStore.currentPhaseId = phase.id;
-	});
 
-	// Run the trials not saved yet. Returns a stop function.
-	function run(): () => void {
+		// Run the trials not saved yet.
+		const saved = new Set(responses.map((r) => r.stimulus_id));
 		const steps = buildTimelineOrder(timeline, `${participantId}|${phase.id}`);
 		const todo = steps.filter((s) => !saved.has(s.trialId));
 		if (todo.length === 0) {
 			status = 'done';
-			return () => {};
+			return;
 		}
-		status = 'loading';
 		const practice = steps.filter((s) => s.role === 'practice');
 		const main = steps.filter((s) => s.role !== 'practice');
 		let cancelled = false;
@@ -95,10 +125,9 @@
 		Promise.all([
 			import('jspsych'),
 			import('$lib/timeline/pair-plugin'),
-			loadAnims([...new Set(todo.flatMap((s) => [s.a, s.b]))].filter((id) => !anims[id]))
+			loadAnims([...new Set(todo.flatMap((s) => [s.a, s.b]))])
 		]).then(
-			([{ initJsPsych }, { PairPlugin, MessagePlugin }, loaded]) => {
-				Object.assign(anims, loaded);
+			([{ initJsPsych }, { PairPlugin, MessagePlugin }, anims]) => {
 				if (cancelled) return;
 				jsPsych = initJsPsych({
 					display_element: stage,
@@ -112,20 +141,13 @@
 					right_id: s.right,
 					left_anim: anims[s.left],
 					right_anim: anims[s.right],
-					question: i18n.localized(timeline.question),
-					left_label: i18n.localized(timeline.choiceLabels.left),
-					right_label: i18n.localized(timeline.choiceLabels.right),
-					wait_label: i18n.localized(timeline.waitLabel, i18n.platform('timeline.wait')),
-					error_label: i18n.platform('survey.save_error'),
-					retry_label: i18n.platform('timeline.retry'),
-					figure_label: i18n.platform('timeline.figure_label'),
+					texts: () => pairTexts,
 					min_view_s: timeline.minViewSeconds,
 					yaw: timeline.view.yaw,
 					height: timeline.view.height,
 					on_start: () => {
-						progress = s.role === 'practice'
-							? i18n.platform('timeline.practice_progress', { n: practice.indexOf(s) + 1, total: practice.length })
-							: i18n.platform('timeline.progress', { n: s.position + 1, total: main.length });
+						const list = s.role === 'practice' ? practice : main;
+						current = { practice: s.role === 'practice', n: s.position + 1, total: list.length };
 					},
 					save: async (c: PairChoice) => {
 						const row = await persistResponse(slug, phase.slug, {
@@ -135,18 +157,18 @@
 							responseIndex: 0
 						});
 						responseStore.list = [...responseStore.list, row];
-						saved.add(s.trialId);
 					}
 				});
 				const todoPractice = todo.filter((s) => s.role === 'practice');
 				const todoMain = todo.filter((s) => s.role !== 'practice');
 				const tl: object[] = todoPractice.map(pairTrial);
-				if (todoPractice.length > 0 && todoMain.length > 0) {
+				// The end-of-practice message comes before the first main pair,
+				// when there is a practice and no main pair is saved yet.
+				if (practice.length > 0 && todoMain.length === main.length) {
 					tl.push({
 						type: MessagePlugin,
-						text: i18n.localized(timeline.practiceEndText, i18n.platform('timeline.practice_end')),
-						button_label: i18n.platform('timeline.start'),
-						on_start: () => (progress = '')
+						texts: () => messageTexts,
+						on_start: () => (current = null)
 					});
 				}
 				tl.push(...todoMain.map(pairTrial));
@@ -160,18 +182,11 @@
 		);
 		return () => {
 			cancelled = true;
+			// abortExperiment ends the trial without the plugin: the plugin
+			// stops its listeners and animation on this event.
+			for (const root of stage?.querySelectorAll('.tl-pair') ?? []) root.dispatchEvent(new Event(ABORT_EVENT));
 			jsPsych?.abortExperiment();
-			// The plugin's listeners stop once its trial has left the page.
-			stage?.replaceChildren();
 		};
-	}
-
-	// Run on mount, and again when the participant changes the language: a
-	// trial's texts are set when it starts, so the current pair starts again in
-	// the new language. The answers already saved are skipped.
-	$effect(() => {
-		void i18n.language;
-		return untrack(run);
 	});
 
 	async function handleLogout() {
