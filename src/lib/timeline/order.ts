@@ -8,7 +8,7 @@
  */
 
 import type { TimelineConfigType } from '$lib/config/schema';
-import { seededShuffle } from '$lib/utils';
+import { seededRandom as rng, seededShuffle } from '$lib/utils';
 
 export type TimelineStep = {
 	trialId: string;
@@ -22,20 +22,6 @@ export type TimelineStep = {
 	/** Position among the non-practice steps (0-based); -1 for practice. */
 	position: number;
 };
-
-/** mulberry32 seeded by a djb2 hash of `seed` (as in seededShuffle). */
-function rng(seed: string): () => number {
-	let state = 5381;
-	for (let i = 0; i < seed.length; i++) state = ((state << 5) + state + seed.charCodeAt(i)) | 0;
-	state >>>= 0;
-	return () => {
-		state |= 0;
-		state = (state + 0x6d2b79f5) | 0;
-		let t = Math.imul(state ^ (state >>> 15), 1 | state);
-		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
 
 export function buildTimelineOrder(timeline: TimelineConfigType, seed: string): TimelineStep[] {
 	const side = rng(`${seed}|sides`);
