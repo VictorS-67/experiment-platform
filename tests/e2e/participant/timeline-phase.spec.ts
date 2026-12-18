@@ -28,6 +28,7 @@ function tinyAnim(reach: number) {
 
 let experimentId: string;
 let slug: string;
+let seededConfig: Record<string, unknown>;
 
 async function ensureBucket(supabase: SupabaseClient) {
 	const { data: buckets } = await supabase.storage.listBuckets();
@@ -77,6 +78,7 @@ test.beforeEach(async ({ ctx }) => {
 			}
 		}
 	];
+	seededConfig = cfg;
 	const seeded = await seedExperiment(cfg, { supabase });
 	experimentId = seeded.id;
 	slug = seeded.slug;
@@ -259,4 +261,51 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	// The second pair carries the hidden time.
 	expect(Number(main[1].hidden_ms)).toBeGreaterThanOrEqual(500);
 	expect(Number(main[0].hidden_ms)).toBe(0);
+});
+
+test('P-TL.2: two timeline phases in a row: the second one starts after the first', async ({ page, ctx }) => {
+	// Two short timeline phases, one pair each, no practice.
+	const phases = seededConfig.phases as Array<Record<string, unknown>>;
+	const first = phases[0];
+	const timeline = first.timeline as Record<string, unknown>;
+	const config = {
+		...seededConfig,
+		phases: [
+			{ ...first, timeline: { ...timeline, practice: [], trials: [{ id: 't1', a: 'm1', b: 'm2' }] } },
+			{
+				...first,
+				id: 'pairs2',
+				slug: 'pairs2',
+				title: { en: 'More pairs', ja: 'もっとペア' },
+				completion: { title: { en: 'More pairs done', ja: '完了' }, body: { en: 'Thank you.', ja: 'ありがとう。' } },
+				timeline: { ...timeline, question: { en: 'Which one moves more?', ja: 'どちらがよく動きますか？' }, practice: [], trials: [{ id: 'u1', a: 'm2', b: 'm3' }] }
+			}
+		]
+	};
+	const { error } = await ctx.supabase.from('experiments').update({ config }).eq('id', experimentId);
+	if (error) throw error;
+
+	await page.goto(`/e/${slug}`);
+	await page.getByLabel(/email/i).fill(`tl2-${Date.now()}@example.com`);
+	await page.getByRole('button', { name: /continue|submit|next/i }).first().click();
+	await page.getByLabel(/age/i).fill('30');
+	await page.getByLabel(/country/i).selectOption('jp');
+	await page.getByRole('button', { name: /register/i }).click();
+	await page.waitForURL(/\/e\/.+\/pairs$/);
+
+	await expect(page.getByText('Pair 1 of 1')).toBeVisible();
+	await page.getByRole('button', { name: 'Left' }).click();
+	await expect(page.getByRole('heading', { name: 'Pairs done' })).toBeVisible();
+	await page.getByRole('button', { name: 'Continue to Next Phase' }).click();
+
+	await page.waitForURL(/\/e\/.+\/pairs2$/);
+	await expect(page.getByRole('heading', { name: 'More pairs', exact: true })).toBeVisible();
+	await expect(page.getByText('Which one moves more?')).toBeVisible();
+	await expect(page.getByText('Pair 1 of 1')).toBeVisible();
+	await page.getByRole('button', { name: 'Right' }).click();
+	await expect(page.getByRole('heading', { name: 'More pairs done' })).toBeVisible();
+
+	// One row per phase, each under its own phase.
+	const { data: rows } = await ctx.supabase.from('responses').select('phase_id, stimulus_id').eq('experiment_id', experimentId);
+	expect((rows ?? []).map((r) => `${r.phase_id}/${r.stimulus_id}`).sort()).toEqual(['pairs/t1', 'pairs2/u1']);
 });
