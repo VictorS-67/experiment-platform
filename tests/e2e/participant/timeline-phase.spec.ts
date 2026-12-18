@@ -88,7 +88,7 @@ test.afterEach(async ({ ctx }) => {
 	await ctx.supabase.storage.from('experiments').remove(['m1', 'm2', 'm3'].map((id) => `${STORAGE_DIR}/${id}.json`));
 });
 
-test('P-TL.1: a participant answers the pairs, resumes after a reload, and the admin export holds one row per pair', async ({ page, ctx }) => {
+test('P-TL.1: a participant answers the pairs, retries a failed save, resumes after a reload, and the admin export holds one row per pair', async ({ page, ctx }) => {
 	// --- Register ---
 	await page.goto(`/e/${slug}`);
 	await page.getByLabel(/email/i).fill(`tl-${Date.now()}@example.com`);
@@ -105,9 +105,15 @@ test('P-TL.1: a participant answers the pairs, resumes after a reload, and the a
 	await page.getByRole('button', { name: 'Left' }).click();
 	await page.getByRole('button', { name: 'Start' }).click();
 
-	// --- First pair by button, second by the arrow key ---
+	// --- First pair by button; its first save fails, the retry saves it ---
 	await expect(page.getByText('Pair 1 of 4')).toBeVisible();
+	await page.route('**/pairs/save', (route) => route.fulfill({ status: 500, body: '{}' }), { times: 1 });
 	await page.getByRole('button', { name: 'Right' }).click();
+	await expect(page.getByText('Failed to save. Please try again.')).toBeVisible();
+	await expect(page.getByText('Pair 1 of 4')).toBeVisible();
+	await page.getByRole('button', { name: 'Try again' }).click();
+
+	// --- Second pair by the arrow key ---
 	await expect(page.getByText('Pair 2 of 4')).toBeVisible();
 	await page.keyboard.press('ArrowLeft');
 	await expect(page.getByText('Pair 3 of 4')).toBeVisible();
