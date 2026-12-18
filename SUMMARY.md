@@ -203,7 +203,7 @@ ExperimentConfig
 │   │   ├── minViewSeconds: number (default 0)  # the choice buttons wake up after this
 │   │   ├── view: { yaw (default 0, degrees), height (default 260, px) }
 │   │   ├── randomizeSides: boolean (default true)
-│   │   ├── repeatMinDistance: number (default 10)
+│   │   ├── repeatMinDistance: number (default 10)   # a repeat comes at least this far (min 1) after its original, or last if the list is too short
 │   │   ├── practice: [{ id, a, b }] (default [])
 │   │   └── trials: [{ id, a, b, kind?, role: "main"|"catch"|"repeat" (default main), of?, pred? }] (min 1)
 │   │       # a, b: stimulus ids, different. pred: a or b. A repeat names in `of` a
@@ -405,7 +405,7 @@ experiment-platform/
 │           │   └── +page.svelte               # Tutorial page with Driver.js overlay
 │           ├── [phaseSlug]/
 │           │   ├── +page.server.ts            # Load phase + responses (+ sourceResponses for review)
-│           │   ├── +page.svelte               # Phase page: stimulus-response OR review
+│           │   ├── +page.svelte               # Phase route: TimelinePhase for a timeline phase, else StimulusPhasePage (stimulus-response OR review)
 │           │   ├── save/
 │           │   │   └── +server.ts             # POST: save response (validates session server-side)
 │           │   └── upload/
@@ -471,12 +471,12 @@ A review phase (`type: 'review'`) references another phase via `reviewConfig.sou
 
 A timeline phase (`type: 'timeline'`) runs its trials with jsPsych, on [TimelinePhase.svelte](src/lib/components/participant/TimelinePhase.svelte). The phase route ([+page.svelte](src/routes/e/[slug]/[phaseSlug]/+page.svelte)) sends it there; every other phase type goes to [StimulusPhasePage.svelte](src/lib/components/participant/StimulusPhasePage.svelte). Its only trial type is `pair`:
 
-1. [order.ts](src/lib/timeline/order.ts) builds the participant's order from the seed `participantId|phaseId`: practice first, then the trials shuffled, sides at random, each repeat at least `repeatMinDistance` trials after its original with the sides swapped. When the list is too short for that distance, the repeat goes last.
-2. The page skips the trials already saved, so a reload resumes at the first unanswered pair.
+1. [order.ts](src/lib/timeline/order.ts) builds the participant's order from the seed `participantId|phaseId`: practice first, then the trials shuffled, sides at random, each repeat after its original, at least `repeatMinDistance` trials later (at least 1), with the sides swapped. When the list is too short for that distance, the repeat goes last. Practice steps and main steps are numbered in their own orders (`position`).
+2. The page skips the trials already saved, so a reload resumes at the first unanswered pair. When the participant changes the language, the current pair starts again with the new texts.
 3. jsPsych and the [pair plugin](src/lib/timeline/pair-plugin.ts) load in the browser only: jsPsych reads `window` when it loads.
-4. Each pair shows two [stick-figure players](src/lib/timeline/motion-player.ts) on one clock. The participant answers with a button or ←/→. The response time leaves out the time the tab was hidden.
+4. Each pair shows two [stick-figure players](src/lib/timeline/motion-player.ts) on one clock. The participant answers with a button or ←/→. The response time, and the minimum viewing time before the buttons wake, leave out the time the tab was hidden. A held key, or an arrow key pressed in a form control, does not answer.
 5. Each answer is saved before the next pair starts: one row per trial, `stimulus_id` = trial id, `response_data` = `{ left, right, chosen, side, rt, hidden_ms, position, role, kind, pred }`. A failed save shows an error and a retry button.
-6. The save endpoint checks the answer's shape ([pair-answer.ts](src/lib/timeline/pair-answer.ts)) and adds `role`, `kind` and `pred` from the config. A retried save of a trial already saved returns the first row: the first answer wins.
+6. The save endpoint parses the stored timeline for its defaults, checks the answer's shape ([pair-answer.ts](src/lib/timeline/pair-answer.ts)) and adds `role`, `kind` and `pred` from the config. A retried save of a trial already saved returns the first row: the first answer wins.
 
 ---
 

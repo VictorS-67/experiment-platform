@@ -57,7 +57,7 @@ ExperimentConfig
 │   │   ├── minViewSeconds: number (default 0)  # the choice buttons wake up after this
 │   │   ├── view: { yaw (default 0, degrees), height (default 260, px) }
 │   │   ├── randomizeSides: boolean (default true)
-│   │   ├── repeatMinDistance: number (default 10)
+│   │   ├── repeatMinDistance: number (default 10)   # a repeat comes at least this far (min 1) after its original, or last if the list is too short
 │   │   ├── practice: [{ id, a, b }] (default [])
 │   │   └── trials: [{ id, a, b, kind?, role: "main"|"catch"|"repeat" (default main), of?, pred? }] (min 1)
 │   │       # a, b: stimulus ids, different. pred: a or b. A repeat names in `of` a
