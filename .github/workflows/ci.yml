@@ -40,7 +40,8 @@ jobs:
       - run: npm run build
 
   e2e:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.59 installs no browser on ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
     needs: check-and-test
     steps:
       - uses: actions/checkout@v4
@@ -50,9 +51,11 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
+      # Pinned: `latest` moved to 3.x, which renamed [inbucket] to
+      # [local_smtp] in supabase/config.toml. Bump on purpose.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.7.0
 
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -61,10 +64,10 @@ jobs:
         run: supabase start
 
       - name: Export Supabase env for Playwright
+        # `status -o env` prints KEY="value": eval removes the quotes.
         run: |
-          API_URL=$(supabase status -o env | grep '^API_URL=' | cut -d= -f2)
-          ANON_KEY=$(supabase status -o env | grep '^ANON_KEY=' | cut -d= -f2)
-          SERVICE_ROLE_KEY=$(supabase status -o env | grep '^SERVICE_ROLE_KEY=' | cut -d= -f2)
+          eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
+          : "${API_URL:?}" "${ANON_KEY:?}" "${SERVICE_ROLE_KEY:?}"
           echo "PUBLIC_SUPABASE_URL=$API_URL" >> $GITHUB_ENV
           echo "PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY" >> $GITHUB_ENV
           echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> $GITHUB_ENV

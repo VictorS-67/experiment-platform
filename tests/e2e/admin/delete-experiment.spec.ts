@@ -44,7 +44,7 @@ test.describe('A2 experiment CRUD', () => {
 		await expect(confirmButton).toBeDisabled();
 
 		// Wrong phrase → still disabled.
-		const confirmInput = page.getByLabel(/confirm deletion phrase/i);
+		const confirmInput = page.getByLabel(/confirmation phrase/i);
 		await confirmInput.fill('delete');
 		await expect(confirmButton).toBeDisabled();
 
@@ -85,7 +85,7 @@ test.describe('A2 experiment CRUD', () => {
 		await page.getByRole('link', { name: /settings/i }).first().click();
 
 		await page.getByRole('button', { name: /^delete experiment$/i }).first().click();
-		await page.getByLabel(/confirm deletion phrase/i).fill('delete experiment');
+		await page.getByLabel(/confirmation phrase/i).fill('delete experiment');
 		await page.getByRole('button', { name: /cancel/i }).click();
 
 		// Still on settings page.

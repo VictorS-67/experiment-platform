@@ -147,12 +147,15 @@ test.describe('A6 collaborator edge cases', () => {
 		await page.getByRole('button', { name: /^invite$/i }).click();
 		await expect(page.getByText(invitee).first()).toBeVisible();
 
-		// The Revoke button lives in the pending invites row.
+		// The Revoke button lives in the pending invites row, and asks for
+		// confirmation in a browser dialog first.
 		const row = page.locator('tr', { hasText: invitee });
+		page.once('dialog', (d) => d.accept());
 		await row.getByRole('button', { name: /revoke/i }).click();
 
-		// Row is gone.
-		await expect(page.getByText(invitee)).toHaveCount(0, { timeout: 5000 });
+		// Row is gone. The "Invite emailed to …" line can still name the
+		// invitee, so check the table row, not all text on the page.
+		await expect(row).toHaveCount(0, { timeout: 5000 });
 
 		// DB: pending_invites row gone (or marked claimed; reality: deleted).
 		const { data: rows } = await ctx.supabase
