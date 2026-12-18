@@ -12,14 +12,18 @@
 </script>
 
 {#if data.phase.type === 'timeline'}
-	<TimelinePhase
-		slug={$page.params.slug ?? ''}
-		phase={data.phase}
-		participantId={data.participant.id}
-		participant={data.participant}
-		responses={data.responses}
-		signedUrls={data.signedUrls}
-	/>
+	<!-- Keyed by phase: going from one timeline phase to the next keeps this
+	     route mounted, and TimelinePhase sets up its run once, on mount. -->
+	{#key data.phase.id}
+		<TimelinePhase
+			slug={$page.params.slug ?? ''}
+			phase={data.phase}
+			participantId={data.participant.id}
+			participant={data.participant}
+			responses={data.responses}
+			signedUrls={data.signedUrls}
+		/>
+	{/key}
 {:else}
 	<StimulusPhasePage {data} />
 {/if}
