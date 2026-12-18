@@ -79,7 +79,9 @@ When writing E2E specs OR briefing an agent to write them:
 | Audit log helper | `src/lib/server/audit.ts` |
 | Error reporting abstraction | `src/lib/server/errors.ts` |
 | Postgres-backed rate limiter | `src/lib/server/rate-limit.ts` |
-| Phase page (main survey UI) | `src/routes/e/[slug]/[phaseSlug]/+page.svelte` |
+| Phase route (dispatches on `phase.type`) | `src/routes/e/[slug]/[phaseSlug]/+page.svelte` |
+| Stimulus phase page (main survey UI: stimulus-response and review phases) | `src/lib/components/participant/StimulusPhasePage.svelte` |
+| Timeline phase (jsPsych pair trials, order, answer check, stick-figure player) | `src/lib/components/participant/TimelinePhase.svelte`, `src/lib/timeline/` |
 | Save endpoint | `src/routes/e/[slug]/[phaseSlug]/save/+server.ts` |
 | Admin config editor | `src/lib/components/admin/ConfigEditor.svelte` |
 | Response-save service (validation, audio upload, payload assembly) | `src/lib/services/response-save.ts` |
@@ -137,7 +139,7 @@ Must be an immediate child of `{#each}`, `{#if}`, `{:else}` blocks — not insid
 The Save Config indicator (`●`) compares against a canonical key-sorted JSON of `data.experiment.config`, not raw stringify. Postgres JSONB doesn't preserve key order on read AND Zod fills in defaults on parse — naive `JSON.stringify` comparison shows phantom dirty state forever. Re-sync `configJson` / `configState` from `data.experiment.config` inside the `enhance` callback after `await update({ reset: false })`.
 
 ### Gatekeeper `gateMode` state machine
-The phase page derives `gateMode: 'engage' | 'continue'` from whether any prior response exists for the current stimulus (`responseStore.byStimulus.get(currentItemId)?.length > 0`). This drives two behaviors:
+The stimulus phase page derives `gateMode: 'engage' | 'continue'` from whether any prior response exists for the current stimulus (`responseStore.byStimulus.get(currentItemId)?.length > 0`). This drives two behaviors:
 - **`gatePrompt`**: picks `phase.gatekeeperQuestion.subsequent` (if configured) when `gateMode === 'continue'`, otherwise `phase.gatekeeperQuestion.initial`. Resolves to `undefined` when the phase has no gatekeeper at all, or on a first encounter of a subsequent-only gate — that `undefined` is meaningful, and is what drives `resolveGateVisibility`.
 - **`handleNo()`**: when `gateMode === 'continue'` → just advance to next stimulus, no DB write; when `gateMode === 'engage'` → write a skip row with JSON `null` per widget, then advance.
 
@@ -174,7 +176,7 @@ In `gateMode === 'continue'`, `handleNo()` is synchronous — setting and cleari
 Beyond user-defined widget keys, the `response_data` JSONB blob holds system metadata under `_`-prefixed keys: `_chunk` (current chunk slug, injected by the client at every chunked save), `_timestamp` (legacy). Consumer convention: use the helpers in [`src/lib/utils/response-data.ts`](src/lib/utils/response-data.ts) — `widgetEntries(rd)`, `widgetKeys(rd)`, `isAllNullResponse(rd)`. DO NOT hand-roll `Object.entries(rd).filter(...)` or `k !== '_timestamp'` — those are historical patterns that drifted out of sync across 7 sites before being consolidated. The save endpoint also uses `widgetKeys` to validate against widget IDs.
 
 ### `chunkCompletion` is the canonical "is done in current chunk view?"
-After Phase 8, the phase page derives `chunkCompletion: Map<id, 'completed' | 'skipped'>` once. It's the source of truth for: progress bar count, StimulusNav button colors, block-info count, `gateMode`, `resetForCurrentItem`, first-incomplete landing, autoSkip duplicate-check, `checkCompletion` allDone test. For an anchor stimulus, only counts as done if a response with `_chunk === chunkSlug` exists.
+After Phase 8, the stimulus phase page derives `chunkCompletion: Map<id, 'completed' | 'skipped'>` once. It's the source of truth for: progress bar count, StimulusNav button colors, block-info count, `gateMode`, `resetForCurrentItem`, first-incomplete landing, autoSkip duplicate-check, `checkCompletion` allDone test. For an anchor stimulus, only counts as done if a response with `_chunk === chunkSlug` exists.
 
 `responseStore.completedStimuli` retains a GLOBAL "any rating, any chunk" semantic — used only by callers that genuinely want global state (skip-rule evaluation, the `allowRevisit=false` revisit guard for non-anchor stimuli). DO NOT use `completedStimuli` for chunk-aware checks; reach for `chunkCompletion` instead.
 
@@ -246,6 +248,9 @@ This is load-bearing on three Driver.js implementation details: the `arrow-none`
 [+page.server.ts](src/routes/e/[slug]/tutorial/+page.server.ts) returns these as un-awaited promises so the intro modal renders synchronously while signed URL minting + chunk routing settle in the background. On Slow 3G this dropped time-to-modal from ~35 s to ~3 s. The page-svelte resolves the streamed `signedUrls` promise into `$state` via a `$effect`; `handleTutorialComplete` `await`s the streamed `firstChunkUrl` so navigation waits for it if the participant clicks Finish before it resolves. Don't switch back to `await`-on-the-server — that re-introduces the 35 s blank screen.
 
 `signStimuliUrls` accepts an `idFilter` so the tutorial signs only the sample stimulus, not every stimulus in the experiment. Keep this filter on tutorial code paths.
+
+### jsPsych loads in the browser only
+`jspsych` reads `window` when its module loads, so a top-level import breaks server rendering of any page that imports it. [TimelinePhase.svelte](src/lib/components/participant/TimelinePhase.svelte) imports `jspsych` and `$lib/timeline/pair-plugin` with `await import()` inside `onMount`, and only types at the top. Keep it that way, and keep `$lib/config/schema.ts` free of imports that reach jsPsych: the `tsx` config scripts and the server load it.
 
 ## Credentials
 

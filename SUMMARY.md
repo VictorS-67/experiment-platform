@@ -17,7 +17,7 @@ A **config-driven experiment/survey platform** for academic research data collec
 **First experiment**: `movement-onomatopoeia` — participants watch point-light motion videos, write onomatopoeia, mark timestamps, and optionally record audio. Bilingual EN/JA. 144 stimuli, 3 response widgets, gatekeeper question, tutorial.
 
 **Two user roles**:
-- **Participants**: Register via email, complete multi-phase experiments (stimulus-response + review phases), record audio, annotate timestamps
+- **Participants**: Register via email, complete multi-phase experiments (stimulus-response, review and timeline phases), record audio, annotate timestamps
 - **Admins**: CRUD experiments, edit configs via Form or JSON editor, view participant data, export CSV. Authorization is **per-experiment** via `experiment_collaborators` rows (owner / editor / viewer); admins are NOT granted access to all experiments by default.
 
 ---
@@ -187,7 +187,7 @@ ExperimentConfig
 │   ├── completion: { title, body, buttonText }
 │   └── sampleStimuliIds: string[]
 ├── phases: PhaseConfig[] (min 1)
-│   ├── id, slug, type: "stimulus-response" | "review"
+│   ├── id, slug, type: "stimulus-response" | "review" | "timeline"
 │   ├── title: LocalizedString
 │   ├── introduction: { title, body }?
 │   ├── gatekeeperQuestion?
@@ -196,6 +196,20 @@ ExperimentConfig
 │   │       # At least one required. Omit `initial` to gate ONLY on re-prompts
 │   │       # (needs allowMultipleResponses: true); that phase records no skip rows.
 │   ├── responseWidgets: ResponseWidget[]       # For stimulus-response phases
+│   ├── timeline?                               # Required for timeline phases, refused on others
+│   │   ├── trialType: "pair"                   # two motion stimuli side by side, in sync, two-alternative choice
+│   │   ├── question: LocalizedString, choiceLabels: { left, right: LocalizedString }
+│   │   ├── waitLabel?, practiceEndText?: LocalizedString
+│   │   ├── minViewSeconds: number (default 0)  # the choice buttons wake up after this
+│   │   ├── view: { yaw (default 0, degrees), height (default 260, px) }
+│   │   ├── randomizeSides: boolean (default true)
+│   │   ├── repeatMinDistance: number (default 10)
+│   │   ├── practice: [{ id, a, b }] (default [])
+│   │   └── trials: [{ id, a, b, kind?, role: "main"|"catch"|"repeat" (default main), of?, pred? }] (min 1)
+│   │       # a, b: stimulus ids, different. pred: a or b. A repeat names in `of` a
+│   │       # non-repeat trial of the same pair. Trial and practice ids are unique.
+│   │       # A timeline phase takes no responseWidgets, gatekeeperQuestion,
+│   │       # reviewConfig, skipRules or branchRules, and no chunked experiment has one.
 │   ├── reviewConfig?                           # For review phases
 │   │   ├── sourcePhase: string                 # References another phase's id
 │   │   ├── filterEmpty: boolean (default true)
@@ -216,8 +230,8 @@ ExperimentConfig
 │       ├── nextPhaseButton: LocalizedString?   # If absent, falls back to i18n key
 │       └── stayButton: LocalizedString?        # If absent, falls back to i18n key
 ├── stimuli
-│   ├── type: "video" | "image" | "audio" | "text" | "mixed"
-│   ├── source: "upload" | "external-urls" | "supabase-storage" (default)
+│   ├── type: "video" | "image" | "audio" | "text" | "motion" | "mixed"   # motion: stick-figure JSON, played by timeline phases
+│   ├── source: "upload" | "external-urls" | "supabase-storage"   (default)   # motion stimuli: not external-urls (CSP connect-src)
 │   ├── storagePath: string?
 │   ├── metadataKeys: string[]?                  # Editable list driving auto-gen + bulk import
 │   ├── items: StimulusItem[]
@@ -452,6 +466,17 @@ A review phase (`type: 'review'`) references another phase via `reviewConfig.sou
 4. The participant fills in review-specific widgets from `reviewConfig.responseWidgets`
 5. The review response is saved with the source response's UUID as the `stimulus_id`
 6. Completion modal works the same as stimulus-response phases
+
+### Timeline Phase Behavior
+
+A timeline phase (`type: 'timeline'`) runs its trials with jsPsych, on [TimelinePhase.svelte](src/lib/components/participant/TimelinePhase.svelte). The phase route ([+page.svelte](src/routes/e/[slug]/[phaseSlug]/+page.svelte)) sends it there; every other phase type goes to [StimulusPhasePage.svelte](src/lib/components/participant/StimulusPhasePage.svelte). Its only trial type is `pair`:
+
+1. [order.ts](src/lib/timeline/order.ts) builds the participant's order from the seed `participantId|phaseId`: practice first, then the trials shuffled, sides at random, each repeat at least `repeatMinDistance` trials after its original with the sides swapped. When the list is too short for that distance, the repeat goes last.
+2. The page skips the trials already saved, so a reload resumes at the first unanswered pair.
+3. jsPsych and the [pair plugin](src/lib/timeline/pair-plugin.ts) load in the browser only: jsPsych reads `window` when it loads.
+4. Each pair shows two [stick-figure players](src/lib/timeline/motion-player.ts) on one clock. The participant answers with a button or ←/→. The response time leaves out the time the tab was hidden.
+5. Each answer is saved before the next pair starts: one row per trial, `stimulus_id` = trial id, `response_data` = `{ left, right, chosen, side, rt, hidden_ms, position, role, kind, pred }`. A failed save shows an error and a retry button.
+6. The save endpoint checks the answer's shape ([pair-answer.ts](src/lib/timeline/pair-answer.ts)) and adds `role`, `kind` and `pred` from the config. A retried save of a trial already saved returns the first row: the first answer wins.
 
 ---
 

@@ -1,5 +1,20 @@
 # Development History
 
+## Timeline phases run by jsPsych, with pair trials of motion stimuli (2026-12-18)
+
+A new phase type, `timeline`, runs its trials with jsPsych inside the platform. Its first trial type is `pair`: two stick-figure motion stimuli play side by side, in sync, and the participant picks one. Registration, consent, storage, admin and export are unchanged.
+
+- **Config.** `phase.type: 'timeline'` with `phase.timeline` (question, choice labels, practice, trials with `role` main / catch / repeat, `kind`, `pred`, minimum view time, camera, side randomization, repeat distance). New stimulus type `motion`. The schema refuses a timeline phase with widgets, gatekeeper, review, skip or branch rules, a timeline phase in a chunked experiment, and motion stimuli from external URLs. ([schema.ts](src/lib/config/schema.ts), [docs/SCHEMA.md](docs/SCHEMA.md))
+- **Order.** [order.ts](src/lib/timeline/order.ts) seeds each participant's order and sides by `participantId|phaseId`; repeats come at least `repeatMinDistance` trials after their original, sides swapped. The seeded PRNG is now `seededRandom` in `$lib/utils`, shared with `seededShuffle`.
+- **Saving.** One row per trial (`stimulus_id` = trial id). The save endpoint checks the answer's shape ([pair-answer.ts](src/lib/timeline/pair-answer.ts)), adds `role`, `kind` and `pred` from the config, and returns the first row when a trial is saved twice. The page saves each answer before the next pair and offers a retry on failure.
+- **Page.** The phase route dispatches on `phase.type`. The old page moved unchanged to [StimulusPhasePage.svelte](src/lib/components/participant/StimulusPhasePage.svelte). [TimelinePhase.svelte](src/lib/components/participant/TimelinePhase.svelte) loads jsPsych in the browser only, in a warm off-white style.
+- **Admin.** The config form shows a timeline phase's type read-only, hides its widgets and branch rules, and points to JSON mode. The stimulus type selects offer `motion`. Stalled detection uses a timeline phase's practice and trials when the experiment has no stimulus-response phase.
+
+### Tests added
+
+- 41 unit tests: the timeline schema ([schema.test.ts](src/lib/config/schema.test.ts)), the order ([order.test.ts](src/lib/timeline/order.test.ts)), the save endpoint ([save.test.ts](src/routes/e/[slug]/[phaseSlug]/save/save.test.ts)).
+- [tests/e2e/participant/timeline-phase.spec.ts](tests/e2e/participant/timeline-phase.spec.ts): practice, answers by button and arrow key, a failed save and its retry, a reload that resumes at the next pair, completion, and the admin CSV export with one row per trial.
+
 ## Real-world testing fixes — slow-network + custom scrubber + tutorial popover hardening (2026-05-07)
 
 A round of in-the-wild testing surfaced six bugs (notes/bug_notes.md): tutorial stuck on slow internet, admin participant detail too slow + unreadable, video slider lag/snap-back/freeze. Followed by a custom-scrubber rewrite and a tutorial popover-positioning workaround. Two commits' worth of work.
