@@ -160,6 +160,9 @@
 							class="w-full px-2 py-1 border border-gray-300 rounded text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
 					</Field>
 					<Field label="Type">
+						{#if phase.type === 'timeline'}
+						<p class="px-2 py-1 text-sm font-mono text-gray-700">timeline</p>
+						{:else}
 						<select
 							value={phase.type}
 							onchange={(e) => {
@@ -177,8 +180,15 @@
 								<option value={t}>{t}</option>
 							{/each}
 						</select>
+						{/if}
 					</Field>
 				</div>
+
+				{#if phase.type === 'timeline'}
+				<p class="text-sm text-gray-600 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+					A timeline phase (jsPsych pair trials) has no form fields yet: edit its <span class="font-mono">timeline</span> in JSON mode. It takes no response widgets.
+				</p>
+				{/if}
 
 				{#if phase.type === 'stimulus-response'}
 				<div class="grid grid-cols-3 gap-3">
