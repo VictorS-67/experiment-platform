@@ -50,7 +50,10 @@ class I18nStore {
 			this.translations = translationCache.get(lang)!;
 			return;
 		}
-		this.translations = await loadPlatformTranslations(lang);
+		const loaded = await loadPlatformTranslations(lang);
+		// A load that arrives after the participant chose another language is
+		// stale: it must not replace the texts of the language now shown.
+		if (this.language === lang) this.translations = loaded;
 	}
 
 	/**
