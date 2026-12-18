@@ -94,6 +94,7 @@
 					wait_label: i18n.localized(timeline.waitLabel, i18n.platform('timeline.wait')),
 					error_label: i18n.platform('survey.save_error'),
 					retry_label: i18n.platform('timeline.retry'),
+					figure_label: i18n.platform('timeline.figure_label'),
 					min_view_s: timeline.minViewSeconds,
 					yaw: timeline.view.yaw,
 					height: timeline.view.height,

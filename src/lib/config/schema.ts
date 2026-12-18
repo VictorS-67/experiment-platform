@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_VIEW } from '../timeline/motion-player';
 
 // ---------------------------------------------------------------------------
 // Localized string
@@ -345,9 +346,9 @@ const TimelineConfig = z.object({
 	minViewSeconds: z.number().min(0).default(0),
 	// Camera of motion stimuli: yaw in degrees (90 = side view) and height in px.
 	view: z.object({
-		yaw: z.number().default(0),
-		height: z.number().int().positive().default(260)
-	}).default({ yaw: 0, height: 260 }),
+		yaw: z.number().default(DEFAULT_VIEW.yaw),
+		height: z.number().int().positive().default(DEFAULT_VIEW.height)
+	}).default({ ...DEFAULT_VIEW }),
 	randomizeSides: z.boolean().default(true),
 	// A repeat stands at least this many trials after its first showing.
 	repeatMinDistance: z.number().int().min(0).default(10),
@@ -509,6 +510,18 @@ const StimuliConfig = z.object({
 	metadataKeys: z.array(z.string()).optional(),
 	items: z.array(StimulusItem),
 	chunking: ChunkingConfig.optional()
+}).superRefine((stimuli, ctx) => {
+	// The page fetches a motion file, and the CSP's connect-src allows only the
+	// app and Supabase: a motion file from an external URL would be blocked.
+	if (stimuli.source !== 'external-urls') return;
+	const motion = stimuli.type === 'motion' || stimuli.items.some((it) => it.type === 'motion');
+	if (motion) {
+		ctx.addIssue({
+			code: 'custom',
+			path: ['source'],
+			message: 'motion stimuli must come from Supabase Storage or an upload, not from external URLs'
+		});
+	}
 });
 
 // ---------------------------------------------------------------------------
@@ -732,7 +745,6 @@ export type ChunkingConfigType = z.infer<typeof ChunkingConfig>;
 export type ChunkConfigType = z.infer<typeof ChunkConfig>;
 export type BlockConfigType = z.infer<typeof BlockConfig>;
 export type TimelineConfigType = z.infer<typeof TimelineConfig>;
-export type PairTrialType = z.infer<typeof PairTrial>;
 
 // Re-exported for the StimulusItem schema so admin code (e.g. bulk import)
 // can validate single items against the same shape used in the experiment

@@ -136,6 +136,6 @@
 		"retry": "重试",
 		"progress": "第 {n} 组，共 {total} 组",
 		"practice_progress": "练习 第 {n} 组，共 {total} 组",
-		"continue": "继续"
+		"figure_label": "动态火柴人"
 	}
 }

@@ -136,6 +136,6 @@
 		"retry": "Try again",
 		"progress": "Pair {n} of {total}",
 		"practice_progress": "Practice {n} of {total}",
-		"continue": "Continue"
+		"figure_label": "Moving stick figure"
 	}
 }

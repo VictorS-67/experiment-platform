@@ -54,15 +54,18 @@ export function decodeMotion(anim: MotionAnim): Decoded {
 	};
 }
 
+/** The camera when a config names none: front view, 260 px high. */
+export const DEFAULT_VIEW = { yaw: 0, height: 260 } as const;
+
 export type MotionView = { draw(t: number): void; resize(): void; duration: number };
 
 /** A canvas in `host` that draws `anim` at time t (seconds, looped). */
-export function createMotionView(host: HTMLElement, anim: MotionAnim, opts: { yaw: number; height: number }): MotionView {
+export function createMotionView(host: HTMLElement, anim: MotionAnim, opts: { yaw: number; height: number; label: string }): MotionView {
 	const A = decodeMotion(anim);
 	const canvas = document.createElement('canvas');
 	canvas.className = 'motion-canvas';
 	canvas.setAttribute('role', 'img');
-	canvas.setAttribute('aria-label', 'Animated stick figure');
+	canvas.setAttribute('aria-label', opts.label);
 	host.appendChild(canvas);
 	const ctx = canvas.getContext('2d')!;
 	const yaw = (opts.yaw * Math.PI) / 180;

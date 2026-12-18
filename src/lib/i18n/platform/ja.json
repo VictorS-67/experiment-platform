@@ -136,6 +136,6 @@
 		"retry": "もう一度試す",
 		"progress": "{total} 組中 {n} 組目",
 		"practice_progress": "練習 {total} 組中 {n} 組目",
-		"continue": "次へ"
+		"figure_label": "動く棒人間"
 	}
 }

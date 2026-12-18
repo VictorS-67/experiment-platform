@@ -936,6 +936,24 @@ describe('timeline phase', () => {
 		expect(result.success).toBe(false);
 	});
 
+	// A timeline phase fetches motion files, and the CSP allows fetches only
+	// from the app and Supabase, so a motion file cannot come from an external URL.
+	it('rejects motion stimuli from external URLs', () => {
+		const cfg = makeTimelineConfig();
+		const stimuli = { ...(cfg.stimuli as Record<string, unknown>), source: 'external-urls' };
+		const result = ExperimentConfigSchema.safeParse({ ...cfg, stimuli });
+		expect(result.success).toBe(false);
+	});
+
+	it('rejects a motion item from external URLs in a mixed stimulus set', () => {
+		const result = ExperimentConfigSchema.safeParse(
+			makeMinimalConfig({
+				stimuli: { type: 'mixed', source: 'external-urls', items: [{ id: 'm1', type: 'motion', url: 'https://example.org/m1.json' }] }
+			})
+		);
+		expect(result.success).toBe(false);
+	});
+
 	it('rejects a stimulus-response phase that carries a timeline', () => {
 		const phase = { ...makeTimelinePhase(), type: 'stimulus-response' };
 		const result = ExperimentConfigSchema.safeParse(makeTimelineConfig({}, {}, { phases: [phase] }));

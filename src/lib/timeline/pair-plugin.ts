@@ -12,7 +12,7 @@
  */
 
 import { ParameterType, type JsPsych, type JsPsychPlugin, type TrialType } from 'jspsych';
-import { createMotionView, playTogether, type MotionAnim } from './motion-player';
+import { createMotionView, playTogether, DEFAULT_VIEW, type MotionAnim } from './motion-player';
 
 export type PairChoice = { chosen: string; side: 'left' | 'right'; rt: number; hidden_ms: number };
 
@@ -31,8 +31,9 @@ const pairInfo = {
 		error_label: { type: ParameterType.STRING, default: 'Failed to save. Please try again.' },
 		retry_label: { type: ParameterType.STRING, default: 'Try again' },
 		min_view_s: { type: ParameterType.FLOAT, default: 0 },
-		yaw: { type: ParameterType.FLOAT, default: 0 },
-		height: { type: ParameterType.INT, default: 260 },
+		figure_label: { type: ParameterType.STRING, default: '' },
+		yaw: { type: ParameterType.FLOAT, default: DEFAULT_VIEW.yaw },
+		height: { type: ParameterType.INT, default: DEFAULT_VIEW.height },
 		save: { type: ParameterType.FUNCTION, default: undefined }
 	},
 	data: {
@@ -59,7 +60,7 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 	trial(display: HTMLElement, trial: TrialType<PairInfo>): Promise<void> {
 		display.replaceChildren();
 		const minView = trial.min_view_s ?? 0;
-		const cam = { yaw: trial.yaw ?? 0, height: trial.height ?? 260 };
+		const cam = { yaw: trial.yaw ?? DEFAULT_VIEW.yaw, height: trial.height ?? DEFAULT_VIEW.height, label: trial.figure_label ?? '' };
 		const root = el('div', 'tl-pair');
 		root.appendChild(el('p', 'tl-question', trial.question));
 		const stage = el('div', 'tl-stage');
