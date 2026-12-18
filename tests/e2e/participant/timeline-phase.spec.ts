@@ -136,6 +136,12 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	const before = await snap();
 	await expect.poll(async () => (await snap()).every((url, i) => url !== before[i])).toBe(true);
 	await page.getByRole('button', { name: 'Left' }).click();
+
+	// --- The end-of-practice message follows a language change, and stays ---
+	const language = page.getByRole('combobox');
+	await language.selectOption('ja');
+	await expect(page.getByText('練習は以上です。これから本番が始まります。')).toBeVisible();
+	await language.selectOption('en');
 	await page.getByRole('button', { name: 'Start' }).click();
 
 	// --- First pair by button; its first save fails, the retry saves it ---
@@ -144,6 +150,10 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	await page.getByRole('button', { name: 'Right' }).click();
 	await expect(page.getByText('Failed to save. Please try again.')).toBeVisible();
 	await expect(page.getByText('Pair 1 of 4')).toBeVisible();
+	// A language change keeps the failed answer and its retry button.
+	await language.selectOption('ja');
+	await expect(page.getByRole('button', { name: 'もう一度試す' })).toBeVisible();
+	await language.selectOption('en');
 	await page.getByRole('button', { name: 'Try again' }).click();
 
 	// --- Second pair: the tab is hidden for a while, then the arrow key answers.
@@ -159,11 +169,12 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	await page.waitForTimeout(300);
 	await expect(page.getByText('Pair 3 of 4')).toBeVisible();
 
-	// --- Language: the pair starts again in Japanese, then in English; an arrow key
-	//     pressed while the language select has the focus does not answer ---
-	const language = page.getByRole('combobox');
+	// --- Language: the pair's texts and the progress line change to Japanese, then
+	//     back to English; an arrow key pressed while the language select has the
+	//     focus does not answer ---
 	await language.selectOption('ja');
 	await expect(page.getByText('どちらがより突然ですか？')).toBeVisible();
+	await expect(page.getByText('4 組中 3 組目')).toBeVisible();
 	await language.selectOption('en');
 	await expect(page.getByText('Which one is more Sudden?')).toBeVisible();
 	await language.focus();
@@ -195,6 +206,8 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	await page.waitForURL(/\/config$/);
 	await page.getByRole('button', { name: 'Phases' }).first().click();
 	await expect(page.getByText(/edit its timeline in JSON mode/)).toBeVisible();
+	await expect(page.locator('p').filter({ hasText: /^timeline$/ })).toBeVisible();
+	await expect(page.locator('select:has(option[value="stimulus-response"])')).toHaveCount(0);
 	await expect(page.getByText(/^Response Widgets/)).toHaveCount(0);
 	await expect(page.getByText(/^Branch Rules/)).toHaveCount(0);
 
@@ -215,12 +228,18 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	for (const [id, role] of Object.entries(roles)) {
 		const r = byTrial[id];
 		expect(r.role).toBe(role);
+		expect(r.left).toBeTruthy();
+		expect(r.right).toBeTruthy();
 		expect(r.chosen).toBe(r.side === 'left' ? r.left : r.right);
 		expect(Number(r.rt)).toBeGreaterThan(0);
 	}
-	// Main positions are 0..3, and the second pair carries the hidden time.
+	// The sides the participant chose: Left on the practice pair, then Right,
+	// ← , Left and Right on the four pairs, in their order.
+	expect(byTrial.pr1.side).toBe('left');
 	const main = rows.filter((r) => r.role !== 'practice').sort((x, y) => Number(x.position) - Number(y.position));
 	expect(main.map((r) => r.position)).toEqual(['0', '1', '2', '3']);
+	expect(main.map((r) => r.side)).toEqual(['right', 'left', 'left', 'right']);
+	// The second pair carries the hidden time.
 	expect(Number(main[1].hidden_ms)).toBeGreaterThanOrEqual(500);
 	expect(Number(main[0].hidden_ms)).toBe(0);
 });
