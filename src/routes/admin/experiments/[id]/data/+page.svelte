@@ -107,7 +107,12 @@
 	let configPhases = $derived(() => {
 		const cfg = data.experiment.config as Record<string, unknown>;
 		const phases = cfg?.phases as
-			| Array<{ id: string; type: string; title: Record<string, string> }>
+			| Array<{
+					id: string;
+					type: string;
+					title: Record<string, string>;
+					timeline?: { practice?: unknown[]; trials?: unknown[] };
+			  }>
 			| undefined;
 		return phases ?? [];
 	});
@@ -135,15 +140,22 @@
 
 	// Phase whose stimulus coverage means "worked through the set". Review phases
 	// are excluded: they key stimulus_id by source-response UUID, so their
-	// coverage has nothing to do with the stimulus list.
-	let gradedPhaseId = $derived(
-		configPhases().find((p) => p.type === 'stimulus-response')?.id ?? null
+	// coverage has nothing to do with the stimulus list. With no
+	// stimulus-response phase, a timeline phase is used: it keys stimulus_id by
+	// trial id, so its set is its practice and trials.
+	let gradedPhase = $derived(
+		configPhases().find((p) => p.type === 'stimulus-response') ??
+			configPhases().find((p) => p.type === 'timeline')
 	);
+	let gradedPhaseId = $derived(gradedPhase?.id ?? null);
 
 	let stalledParticipants = $derived.by(() => {
 		const chunked = configChunks().length > 0;
 		const cfg = data.experiment.config as Record<string, unknown>;
-		const totalStimuli = ((cfg?.stimuli as { items?: unknown[] })?.items?.length) ?? 0;
+		const totalStimuli =
+			gradedPhase?.type === 'timeline'
+				? (gradedPhase.timeline?.practice?.length ?? 0) + (gradedPhase.timeline?.trials?.length ?? 0)
+				: ((cfg?.stimuli as { items?: unknown[] })?.items?.length ?? 0);
 		return data.participants.filter((p: ParticipantRow) =>
 			isStalled(
 				{
