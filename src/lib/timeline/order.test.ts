@@ -31,6 +31,23 @@ describe('buildTimelineOrder', () => {
 		expect([...rest].sort()).toEqual(MAIN.map((t) => t.id).sort());
 	});
 
+	it('numbers the practice steps in their own order, and the other steps in theirs', () => {
+		const tl = timeline(MAIN, { practice: [{ id: 'p1', a: 's0', b: 's5' }, { id: 'p2', a: 's1', b: 's6' }] });
+		const steps = buildTimelineOrder(tl, 'participant-1');
+		expect(steps.slice(0, 2).map((s) => s.position)).toEqual([0, 1]);
+		expect(steps.slice(2).map((s) => s.position)).toEqual(MAIN.map((_, i) => i));
+	});
+
+	it('with a distance of 0, still shows every trial once and each repeat after its first showing', () => {
+		const tl = timeline([...MAIN.slice(0, 4), { id: 'r1', a: 's1', b: 's2', role: 'repeat', of: 't1' }, { id: 'r2', a: 's2', b: 's3', role: 'repeat', of: 't2' }], { repeatMinDistance: 0 });
+		for (let k = 0; k < 200; k++) {
+			const ids = buildTimelineOrder(tl, `p${k}`).map((s) => s.trialId);
+			expect([...ids].sort()).toEqual(['r1', 'r2', 't0', 't1', 't2', 't3']);
+			expect(ids.indexOf('r1')).toBeGreaterThan(ids.indexOf('t1'));
+			expect(ids.indexOf('r2')).toBeGreaterThan(ids.indexOf('t2'));
+		}
+	});
+
 	it('gives the same steps for the same seed, and another order for another seed', () => {
 		const tl = timeline(MAIN);
 		expect(buildTimelineOrder(tl, 'participant-1')).toEqual(buildTimelineOrder(tl, 'participant-1'));

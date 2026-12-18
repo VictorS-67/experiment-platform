@@ -19,7 +19,7 @@ export type TimelineStep = {
 	right: string;
 	kind?: string;
 	pred?: string;
-	/** Position among the non-practice steps (0-based); -1 for practice. */
+	/** Position in the order (0-based): among the practice steps for a practice step, else among the others. */
 	position: number;
 };
 
@@ -27,23 +27,25 @@ export function buildTimelineOrder(timeline: TimelineConfigType, seed: string): 
 	const side = rng(`${seed}|sides`);
 	const flip = () => timeline.randomizeSides && side() < 0.5;
 
-	const practice: TimelineStep[] = timeline.practice.map((t) => {
+	const practice: TimelineStep[] = timeline.practice.map((t, i) => {
 		const f = flip();
-		return { trialId: t.id, role: 'practice', a: t.a, b: t.b, left: f ? t.b : t.a, right: f ? t.a : t.b, position: -1 };
+		return { trialId: t.id, role: 'practice', a: t.a, b: t.b, left: f ? t.b : t.a, right: f ? t.a : t.b, position: i };
 	});
 
 	const toStep = (t: TimelineConfigType['trials'][number], left: string, right: string): TimelineStep => ({
 		trialId: t.id, role: t.role, a: t.a, b: t.b, left, right, kind: t.kind, pred: t.pred, position: 0
 	});
+	// A repeat always comes after its first showing, so the distance is at least 1.
+	const gap = Math.max(timeline.repeatMinDistance, 1);
 	// The trials that have a repeat take random places early enough to leave
-	// `repeatMinDistance` steps after them; the other trials fill the rest in
-	// a shuffled order. When the timeline is too short for that, they come
-	// first, so that their repeats (at the end) stand as far as possible.
+	// `gap` steps after them; the other trials fill the rest in a shuffled
+	// order. When the timeline is too short for that, they come first, so that
+	// their repeats (at the end) stand as far as possible.
 	const firsts = timeline.trials.filter((t) => t.role !== 'repeat');
 	const repeated = new Set(timeline.trials.filter((t) => t.role === 'repeat').map((t) => t.of));
 	const origs = seededShuffle(firsts.filter((t) => repeated.has(t.id)), `${seed}|order-repeated`);
 	const others = seededShuffle(firsts.filter((t) => !repeated.has(t.id)), `${seed}|order`);
-	const room = firsts.length - timeline.repeatMinDistance + 1;
+	const room = firsts.length - gap + 1;
 	const slots = room >= origs.length
 		? seededShuffle([...Array(Math.max(room, 0)).keys()], `${seed}|slots`).slice(0, origs.length)
 		: [...origs.keys()];
@@ -58,14 +60,14 @@ export function buildTimelineOrder(timeline: TimelineConfigType, seed: string): 
 	});
 
 	// Insert each repeat after its first showing, at a random place at least
-	// `repeatMinDistance` steps later; when the list is too short for that,
+	// `gap` steps later; when the list is too short for that,
 	// at the end (as far as it can be). An insertion never moves a repeat
 	// closer to its own first showing, so earlier placements stay valid.
 	const place = rng(`${seed}|repeats`);
 	for (const t of timeline.trials.filter((t) => t.role === 'repeat')) {
 		const o = main.findIndex((s) => s.trialId === t.of);
 		const first = main[o];
-		const lo = o + timeline.repeatMinDistance;
+		const lo = o + gap;
 		const k = lo <= main.length ? lo + Math.floor(place() * (main.length - lo + 1)) : main.length;
 		main.splice(k, 0, toStep(t, first.right, first.left));
 	}

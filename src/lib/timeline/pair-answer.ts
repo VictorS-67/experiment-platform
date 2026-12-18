@@ -21,6 +21,6 @@ export function pairAnswerProblem(pair: { a: string; b: string }, data: Record<s
 	if (chosen !== (side === 'left' ? left : right)) return 'Choice does not match its side';
 	if (!isWhole(data.rt, 0)) return 'Invalid rt';
 	if (!isWhole(data.hidden_ms, 0)) return 'Invalid hidden_ms';
-	if (!isWhole(data.position, -1)) return 'Invalid position';
+	if (!isWhole(data.position, 0)) return 'Invalid position';
 	return null;
 }
