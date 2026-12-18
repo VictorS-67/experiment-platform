@@ -72,6 +72,10 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 	constructor(private jsPsych: JsPsych) {}
 
 	trial(display: HTMLElement, trial: TrialType<PairInfo>): Promise<void> {
+		// A trial that jsPsych starts after the page has left (an abort while
+		// jsPsych still waited for the document to load) shows nothing and
+		// listens to nothing.
+		if (!display.isConnected) return new Promise<void>(() => {});
 		display.replaceChildren();
 		const texts = trial.texts as () => PairTexts;
 		const minView = trial.min_view_s ?? 0;
@@ -144,7 +148,15 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 			for (const b of Object.values(buttons)) b.disabled = false;
 			setNote('none');
 		};
+		// A listener that finds the trial gone from the page cleans up, should
+		// no abort event have reached it.
+		const gone = () => {
+			if (root.isConnected) return false;
+			cleanup();
+			return true;
+		};
 		const onVis = () => {
+			if (gone()) return;
 			if (document.hidden) hiddenSince ??= performance.now();
 			else if (hiddenSince !== null) {
 				hidden += performance.now() - hiddenSince;
@@ -157,7 +169,7 @@ export class PairPlugin implements JsPsychPlugin<PairInfo> {
 		// (such as the language select) has the focus, and not on a key held
 		// down. A focused button does not stop them.
 		const onKey = (e: KeyboardEvent) => {
-			if (e.repeat) return;
+			if (gone() || e.repeat) return;
 			const target = e.target as HTMLElement | null;
 			if (target?.closest?.('select, input, textarea') || target?.isContentEditable) return;
 			if (e.key === 'ArrowLeft') pick('left');
