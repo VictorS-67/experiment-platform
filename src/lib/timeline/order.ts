@@ -17,8 +17,6 @@ export type TimelineStep = {
 	b: string;
 	left: string;
 	right: string;
-	kind?: string;
-	pred?: string;
 	/** Position in the order (0-based): among the practice steps for a practice step, else among the others. */
 	position: number;
 };
@@ -33,7 +31,7 @@ export function buildTimelineOrder(timeline: TimelineConfigType, seed: string): 
 	});
 
 	const toStep = (t: TimelineConfigType['trials'][number], left: string, right: string): TimelineStep => ({
-		trialId: t.id, role: t.role, a: t.a, b: t.b, left, right, kind: t.kind, pred: t.pred, position: 0
+		trialId: t.id, role: t.role, a: t.a, b: t.b, left, right, position: 0
 	});
 	// A repeat always comes after its first showing, so the distance is at least 1.
 	const gap = Math.max(timeline.repeatMinDistance, 1);

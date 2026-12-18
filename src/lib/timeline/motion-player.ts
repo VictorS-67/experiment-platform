@@ -57,7 +57,7 @@ export function decodeMotion(anim: MotionAnim): Decoded {
 /** The camera when a config names none: front view, 260 px high. */
 export const DEFAULT_VIEW = { yaw: 0, height: 260 } as const;
 
-export type MotionView = { draw(t: number): void; resize(): void; attached(): boolean; duration: number };
+export type MotionView = { draw(t: number): void; resize(): void; attached(): boolean };
 
 /** A canvas in `host` that draws `anim` at time t (seconds, looped). */
 export function createMotionView(host: HTMLElement, anim: MotionAnim, opts: { yaw: number; height: number; label: string }): MotionView {
@@ -171,7 +171,7 @@ export function createMotionView(host: HTMLElement, anim: MotionAnim, opts: { ya
 	}
 
 	resize();
-	return { draw, resize, attached: () => canvas.isConnected, duration: A.dur };
+	return { draw, resize, attached: () => canvas.isConnected };
 }
 
 /**
