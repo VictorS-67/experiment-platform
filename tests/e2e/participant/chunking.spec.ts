@@ -130,18 +130,21 @@ test.describe('P6 chunking', () => {
 	}) => {
 		await registerAndEnterChunk(page);
 
-		// Read the stimulus sequence of the current block from the item nav.
-		// The nav is collapsed by default, so open it with "Jump to…" first;
-		// toPass retries a click that lands before the page has hydrated.
-		async function readOrder(): Promise<string[]> {
-			const buttons = page.locator('button.stimulus-button');
+		// Read the item labels of the current block, in nav order, from the
+		// item nav. A label gains " — <state>" once its item is completed or
+		// skipped; no item is answered between the two reads. The nav is
+		// collapsed by default, so open it with "Jump to…" first; toPass
+		// retries a click that lands before the page has hydrated.
+		const ITEMS_PER_BLOCK = 3; // chunking-config.json: 3 stimuli per block
+		async function readOrder(): Promise<(string | null)[]> {
+			const buttons = page.locator('#stimulus-nav').getByRole('button');
 			await expect(async () => {
 				if ((await buttons.count()) === 0) {
 					await page.getByRole('button', { name: /jump to/i }).click();
 				}
-				await expect(buttons).toHaveCount(3, { timeout: 1000 });
+				await expect(buttons).toHaveCount(ITEMS_PER_BLOCK, { timeout: 1000 });
 			}).toPass();
-			return buttons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+			return buttons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
 		}
 
 		const first = await readOrder();

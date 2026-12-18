@@ -62,7 +62,7 @@ If you see `supabase.co` (hosted), stop and follow "Step 1a — swap to local Su
 **Step 1a — swap to local Supabase** (the `.env.local` file takes precedence over `.env` in Vite; it's gitignored):
 
 ```bash
-supabase start                               # Docker required; first run pulls images
+supabase start                               # Docker required; first run pulls images; checked with CLI 2.122.1 and 3.7.0
 npx playwright install chromium --with-deps
 eval "$(supabase status -o env)"
 cat > .env.local <<EOF
