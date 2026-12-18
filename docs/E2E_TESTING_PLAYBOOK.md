@@ -62,7 +62,7 @@ If you see `supabase.co` (hosted), stop and follow "Step 1a — swap to local Su
 **Step 1a — swap to local Supabase** (the `.env.local` file takes precedence over `.env` in Vite; it's gitignored):
 
 ```bash
-supabase start                               # Docker required; first run pulls images
+supabase start                               # Docker required; first run pulls images; checked with CLI 2.122.1 and 3.7.0
 npx playwright install chromium --with-deps
 eval "$(supabase status -o env)"
 cat > .env.local <<EOF
@@ -408,5 +408,5 @@ When you're done (or hit the end of your runway):
   ```
 - **Participant entry**: `/e/<slug>` — slug from the seeded experiment.
 - **Supabase Studio**: `http://localhost:54323` — for eyeballing rows.
-- **Supabase Inbucket** (captures outgoing Auth emails): `http://localhost:54324` — invite claim links land here in local mode.
+- **Supabase local mail server** (`[local_smtp]` in `supabase/config.toml`, formerly `[inbucket]`; captures outgoing Auth emails): `http://localhost:54324` — invite claim links land here in local mode.
 - **CLAUDE.md** at the repo root — binding constraints on patterns (e.g., `update({ reset: false })`, `{@const}` placement). Honor them when you write new specs.
