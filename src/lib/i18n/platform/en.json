@@ -126,5 +126,16 @@
 		"not_set": "-.--",
 		"review": "Review",
 		"order_error": "Start time must be before end time."
+	},
+	"timeline": {
+		"loading": "Loading the movements…",
+		"load_error": "The movements could not be loaded. Please reload the page.",
+		"wait": "The buttons wake up after one viewing.",
+		"practice_end": "That was the practice. The test starts now.",
+		"start": "Start",
+		"retry": "Try again",
+		"progress": "Pair {n} of {total}",
+		"practice_progress": "Practice {n} of {total}",
+		"continue": "Continue"
 	}
 }

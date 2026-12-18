@@ -126,5 +126,16 @@
 		"not_set": "-.--",
 		"review": "查看",
 		"order_error": "开始时间必须早于结束时间。"
+	},
+	"timeline": {
+		"loading": "正在加载动作…",
+		"load_error": "无法加载动作，请刷新页面。",
+		"wait": "观看一遍后即可点击按钮。",
+		"practice_end": "练习结束，正式测试现在开始。",
+		"start": "开始",
+		"retry": "重试",
+		"progress": "第 {n} 组，共 {total} 组",
+		"practice_progress": "练习 第 {n} 组，共 {total} 组",
+		"continue": "继续"
 	}
 }
