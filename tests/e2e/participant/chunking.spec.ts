@@ -130,26 +130,18 @@ test.describe('P6 chunking', () => {
 	}) => {
 		await registerAndEnterChunk(page);
 
-		// Read the current stimulus sequence from DOM (stimulus nav buttons
-		// show the ids / labels in order). The StimulusNav items include
-		// per-stimulus labels; we snapshot the sequence.
+		// Read the stimulus sequence of the current block from the item nav.
+		// The nav is collapsed by default, so open it with "Jump to…" first;
+		// toPass retries a click that lands before the page has hydrated.
 		async function readOrder(): Promise<string[]> {
-			// The stimulus labels are in StimulusNav — easier to grab stimulus
-			// content via the rendered StimulusRenderer, which prints the label
-			// as text. We fall back to reading the progress bar position +
-			// clicking through to each item. Simpler: query the message div
-			// that shows the stimulus label.
-			await page.waitForSelector('main');
-			// The current stimulus renderer shows the label as a heading.
-			const visibleNav = await page
-				.locator('button[aria-pressed], button[data-stimulus-id]')
-				.evaluateAll((els) => els.map((e) => e.getAttribute('data-stimulus-id') ?? e.textContent?.trim() ?? ''));
-			if (visibleNav.length) return visibleNav;
-			// Fallback: return the label of the currently visible stimulus.
-			const labels = await page
-				.locator('div[role="img"], h3, p')
-				.allTextContents();
-			return labels.slice(0, 3);
+			const buttons = page.locator('button.stimulus-button');
+			await expect(async () => {
+				if ((await buttons.count()) === 0) {
+					await page.getByRole('button', { name: /jump to/i }).click();
+				}
+				await expect(buttons).toHaveCount(3, { timeout: 1000 });
+			}).toPass();
+			return buttons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
 		}
 
 		const first = await readOrder();
