@@ -88,20 +88,53 @@ test.afterEach(async ({ ctx }) => {
 	await ctx.supabase.storage.from('experiments').remove(['m1', 'm2', 'm3'].map((id) => `${STORAGE_DIR}/${id}.json`));
 });
 
+/** Rows of a CSV text as objects keyed by the header; quoted fields may hold commas and quotes. */
+function parseCsv(text: string): Record<string, string>[] {
+	const records: string[][] = [];
+	let field = '', row: string[] = [], quoted = false;
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (quoted) {
+			if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+			else if (c === '"') quoted = false;
+			else field += c;
+		} else if (c === '"') quoted = true;
+		else if (c === ',') { row.push(field); field = ''; }
+		else if (c === '\n') { row.push(field); records.push(row); row = []; field = ''; }
+		else if (c !== '\r') field += c;
+	}
+	if (field || row.length) { row.push(field); records.push(row); }
+	const [header, ...rest] = records;
+	return rest.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])));
+}
+
+/** Pretend the tab is hidden or shown again, as the browser does on a tab switch. */
+async function setHidden(page: import('@playwright/test').Page, hidden: boolean) {
+	await page.evaluate((h) => {
+		Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+		document.dispatchEvent(new Event('visibilitychange'));
+	}, hidden);
+}
+
 test('P-TL.1: a participant answers the pairs, retries a failed save, resumes after a reload, and the admin export holds one row per pair', async ({ page, ctx }) => {
 	// --- Register ---
+	const email = `tl-${Date.now()}@example.com`;
 	await page.goto(`/e/${slug}`);
-	await page.getByLabel(/email/i).fill(`tl-${Date.now()}@example.com`);
+	await page.getByLabel(/email/i).fill(email);
 	await page.getByRole('button', { name: /continue|submit|next/i }).first().click();
 	await page.getByLabel(/age/i).fill('30');
 	await page.getByLabel(/country/i).selectOption('jp');
 	await page.getByRole('button', { name: /register/i }).click();
 	await page.waitForURL(/\/e\/.+\/pairs/);
 
-	// --- Practice: one pair, then the end-of-practice message ---
+	// --- Practice: one pair, both figures moving, then the end-of-practice message ---
 	await expect(page.getByText('Practice 1 of 1')).toBeVisible();
 	await expect(page.getByText('Which one is more Sudden?')).toBeVisible();
-	await expect(page.locator('canvas')).toHaveCount(2);
+	const canvases = page.locator('canvas');
+	await expect(canvases).toHaveCount(2);
+	const snap = () => canvases.evaluateAll((cs) => cs.map((c) => (c as HTMLCanvasElement).toDataURL()));
+	const before = await snap();
+	await expect.poll(async () => (await snap()).every((url, i) => url !== before[i])).toBe(true);
 	await page.getByRole('button', { name: 'Left' }).click();
 	await page.getByRole('button', { name: 'Start' }).click();
 
@@ -113,15 +146,38 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	await expect(page.getByText('Pair 1 of 4')).toBeVisible();
 	await page.getByRole('button', { name: 'Try again' }).click();
 
-	// --- Second pair by the arrow key ---
+	// --- Second pair: the tab is hidden for a while, then the arrow key answers.
+	//     Held down, the key does not answer the third pair too. ---
 	await expect(page.getByText('Pair 2 of 4')).toBeVisible();
-	await page.keyboard.press('ArrowLeft');
+	await setHidden(page, true);
+	await page.waitForTimeout(600);
+	await setHidden(page, false);
+	await page.keyboard.down('ArrowLeft');
+	await expect(page.getByText('Pair 3 of 4')).toBeVisible();
+	await page.keyboard.down('ArrowLeft'); // a repeat event of the held key
+	await page.keyboard.up('ArrowLeft');
+	await page.waitForTimeout(300);
 	await expect(page.getByText('Pair 3 of 4')).toBeVisible();
 
-	// --- Reload: resume at the first unanswered pair, no practice again ---
+	// --- Language: the pair starts again in Japanese, then in English; an arrow key
+	//     pressed while the language select has the focus does not answer ---
+	const language = page.getByRole('combobox');
+	await language.selectOption('ja');
+	await expect(page.getByText('どちらがより突然ですか？')).toBeVisible();
+	await language.selectOption('en');
+	await expect(page.getByText('Which one is more Sudden?')).toBeVisible();
+	await language.focus();
+	await page.keyboard.press('ArrowLeft');
+	await page.waitForTimeout(300);
+	await expect(page.getByText('Pair 3 of 4')).toBeVisible();
+
+	// --- Reload: resume at the first unanswered pair, no practice again, the
+	//     participant still shown in the header ---
 	await page.reload();
 	await expect(page.getByText('Pair 3 of 4')).toBeVisible();
 	await expect(page.getByText(/Practice/)).toHaveCount(0);
+	await expect(page.getByText(email)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible();
 	await page.getByRole('button', { name: 'Left' }).click();
 	await expect(page.getByText('Pair 4 of 4')).toBeVisible();
 	await page.getByRole('button', { name: 'Right' }).click();
@@ -129,9 +185,21 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	// --- Completion text of the phase ---
 	await expect(page.getByRole('heading', { name: 'Pairs done' })).toBeVisible();
 
-	// --- Admin: Data page → export, one row per pair ---
+	// --- Admin: the form editor shows the timeline phase read-only ---
 	await page.context().clearCookies();
 	await loginAsAdmin(page, ctx);
+	await page.goto('/admin/experiments');
+	await page.getByRole('row', { name: new RegExp(slug, 'i') }).getByRole('link', { name: /^edit$/i }).click();
+	await page.waitForURL(/\/admin\/experiments\/[0-9a-f-]+/);
+	await page.getByRole('link', { name: /^config\s*●?\s*$/i }).first().click();
+	await page.waitForURL(/\/config$/);
+	await page.getByRole('button', { name: 'Phases' }).first().click();
+	await expect(page.getByText(/edit its timeline in JSON mode/)).toBeVisible();
+	await expect(page.getByText(/^Response Widgets/)).toHaveCount(0);
+	await expect(page.getByText(/^Branch Rules/)).toHaveCount(0);
+
+	// --- Admin: Data page → export, one row per trial with its answer ---
+	await page.goto('/admin/experiments');
 	await page.getByRole('row', { name: new RegExp(slug, 'i') }).getByRole('link', { name: /^data$/i }).click();
 	await page.waitForURL(/\/data$/);
 	await page.getByRole('button', { name: /export/i }).click();
@@ -139,13 +207,20 @@ test('P-TL.1: a participant answers the pairs, retries a failed save, resumes af
 	expect(href).toBeTruthy();
 	const res = await page.request.get(href!);
 	expect(res.ok()).toBe(true);
-	const csv = await res.text();
-	const [header, ...rows] = csv.trim().split('\n');
-	expect(header).toContain('chosen');
-	expect(header).toContain('role');
+	const rows = parseCsv((await res.text()).trim());
 	expect(rows).toHaveLength(5);
-	for (const id of ['pr1', 't1', 't2', 't3', 't1r']) expect(csv).toContain(id);
-	expect(csv).toContain('practice');
-	expect(csv).toContain('catch');
-	expect(csv).toContain('repeat');
+	const byTrial = Object.fromEntries(rows.map((r) => [r.stimulus_id, r]));
+	expect(Object.keys(byTrial).sort()).toEqual(['pr1', 't1', 't1r', 't2', 't3']);
+	const roles = { pr1: 'practice', t1: 'main', t2: 'main', t3: 'catch', t1r: 'repeat' } as const;
+	for (const [id, role] of Object.entries(roles)) {
+		const r = byTrial[id];
+		expect(r.role).toBe(role);
+		expect(r.chosen).toBe(r.side === 'left' ? r.left : r.right);
+		expect(Number(r.rt)).toBeGreaterThan(0);
+	}
+	// Main positions are 0..3, and the second pair carries the hidden time.
+	const main = rows.filter((r) => r.role !== 'practice').sort((x, y) => Number(x.position) - Number(y.position));
+	expect(main.map((r) => r.position)).toEqual(['0', '1', '2', '3']);
+	expect(Number(main[1].hidden_ms)).toBeGreaterThanOrEqual(500);
+	expect(Number(main[0].hidden_ms)).toBe(0);
 });
