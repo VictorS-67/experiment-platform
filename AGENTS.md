@@ -4,7 +4,9 @@ Config-driven experiment/survey platform for academic research. SvelteKit 5 + Su
 
 The rules live in the documents below; read each one when its condition holds.
 
-- `docs/ARCHITECTURE.md`: how the app is built and where things are. Read "Architecture" and "Key files" at the start of a task. Read "Pitfalls" before changing code or tests: each entry is a mistake that already cost a session.
+- `GLOSSARY.md`: the terms of the domain. Use them in code, docs, issues and pull requests.
+- `docs/adr/`: the decisions and their reasons. Read those that touch the task before proposing a change that contradicts one.
+- `docs/ARCHITECTURE.md`: how the app is built and where things are. Read "Architecture" and "Key files" at the start of a task, and "Phase types" before changing a review or timeline phase. Read "Pitfalls" before changing code or tests: each entry is a mistake that already cost a session.
 - `CONTRIBUTING.md`: participant data, local setup, the checks, branches, commits, the pull request body, the review and the merge. Read it before the first commit on a branch, and before writing an issue or a review. Read "Local setup" before running anything that reaches Supabase.
 - `docs/SCHEMA.md`: the experiment config schema and the widget types. Read it before writing a config or changing `src/lib/config/schema.ts`, which is the authoritative reference.
 
@@ -20,7 +22,7 @@ The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, once they exist. See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` at the repo root and `docs/adr/`. See `docs/agents/domain.md`.
 
 ### PR body
 
