@@ -36,6 +36,7 @@ Then the E2E suite, against a local Supabase:
 
 ```bash
 supabase start                          # starts Postgres + GoTrue + Storage in Docker
+npx playwright install --with-deps chromium   # once per machine: the browser the suite drives
 eval "$(supabase status -o env)"        # exports API_URL, ANON_KEY, SERVICE_ROLE_KEY
 # .env.local-db holds local overrides — update it if your local keys change
 export PUBLIC_SUPABASE_URL=$API_URL PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY
