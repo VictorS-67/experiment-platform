@@ -80,7 +80,7 @@ ExperimentConfig
 │   ├── type: "video" | "image" | "audio" | "text" | "motion" | "mixed"   # motion: stick-figure JSON, played by timeline phases
 │   ├── source: "upload" | "external-urls" | "supabase-storage"   # motion stimuli: not external-urls (CSP connect-src)
 │   ├── storagePath: string?
-│   ├── messageTemplate: string?                         # Text shown with each stimulus; {metadata.<key>} takes the item's metadata value
+│   ├── messageTemplate: string?                         # Text shown with each stimulus in stimulus-response phases, review phases and the tutorial, not in timeline phases; {metadata.<key>} takes the item's metadata value
 │   ├── metadataKeys: string[]?                          # Editable list driving balance auto-gen + bulk import metadata columns
 │   ├── items: StimulusItem[]
 │   │   ├── id, type?, url?, filename?
@@ -154,4 +154,5 @@ Beyond the widget keys, `response_data` can hold keys that start with `_`, which
 ## Stimulus Naming
 
 - **IDs**: Use the original filename (without extension) as the stimulus `id`, and the filename as `filename`. Example: `{ "id": "walk_happy_01", "filename": "walk_happy_01.mp4" }`.
+- **Existing experiments**: Keep their stimulus IDs, numeric ones too. Saved responses reference a stimulus by its ID, so a changed ID separates the stimulus from its saved responses.
 - **Storage**: `stimuli/{experiment-slug}/{filename}` in Supabase Storage
