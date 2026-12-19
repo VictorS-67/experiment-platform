@@ -29,11 +29,11 @@ One field of a phase in which a participant gives a response, such as a text, a 
 _Avoid_: Input, question, field (that word is for registration)
 
 **Response**:
-What a participant saved for one stimulus in one phase, one save at a time.
+What a participant saved in one phase, one save at a time: for a stimulus, for a source response in a review phase, or for a trial in a timeline phase.
 _Avoid_: Answer (outside a timeline trial), submission
 
 **Skip row**:
-A response that records a participant was shown a stimulus and declined to engage with it.
+A response that records a stimulus left unanswered: the participant declined it at the gatekeeper, or a skip rule passed over it.
 _Avoid_: Empty response, null response
 
 **Gatekeeper**:
