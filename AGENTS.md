@@ -5,9 +5,8 @@ Config-driven experiment/survey platform for academic research. SvelteKit 5 + Su
 The rules live in the documents below; read each one when its condition holds.
 
 - `docs/ARCHITECTURE.md`: how the app is built and where things are. Read "Architecture" and "Key files" at the start of a task. Read "Pitfalls" before changing code or tests: each entry is a mistake that already cost a session.
-- `CONTRIBUTING.md`: participant data, local setup, the checks, branches, commits, the pull request body, the review and the merge. Read it before the first commit on a branch. Read "Local setup" before running anything that reaches Supabase.
+- `CONTRIBUTING.md`: participant data, local setup, the checks, branches, commits, the pull request body, the review and the merge. Read it before the first commit on a branch, and before writing an issue or a review. Read "Local setup" before running anything that reaches Supabase.
 - `docs/SCHEMA.md`: the experiment config schema and the widget types. Read it before writing a config or changing `src/lib/config/schema.ts`, which is the authoritative reference.
-- `README.md`: install and deploy.
 
 ## Agent skills
 
