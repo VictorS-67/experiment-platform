@@ -164,7 +164,7 @@ The whole apply was wrapped in `BEGIN ... COMMIT` for all-or-nothing semantics. 
 ### Multi-admin collaborators (migration 015)
 - `experiment_collaborators(experiment_id, user_id, role)` with role ∈ {owner, editor, viewer}
 - `pending_invites` for email invites; claimed at next login via `claimInvitesForUser`
-- `requireExperimentAccess(adminUser, expId, minRole)` gate on every admin route
+- `requireExperimentAccess(adminUser, expId, minRole)` gate on every admin route that touches one experiment
 - Owner-invariant trigger prevents removing/demoting the last owner; cascade-safe via 021
 - Last-owner self-row UI rendered as a read-only badge (no dropdown / Remove button)
 
@@ -198,7 +198,7 @@ The whole apply was wrapped in `BEGIN ... COMMIT` for all-or-nothing semantics. 
 - Participant language preference no longer reset to `defaultLanguage` on every layout mount — `/e/[slug]/+layout.svelte` now resolves `stored ∩ supported || defaultLanguage` before calling `setLanguage`
 
 ### Schema hardening (migration 018)
-- `participants.last_rotated_at` for time-based session rotation (24h)
+- `participants.last_rotated_at` for time-based session rotation (24h, at the next page load under `/e/`)
 
 ### Read-side optimisations (migration 020)
 - Aggregate count views with `security_invoker = true` for admin list/detail panels

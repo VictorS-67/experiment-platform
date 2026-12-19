@@ -72,7 +72,7 @@ frame-ancestors 'none'
 
 ### Per-experiment collaborators
 - `experiment_collaborators(experiment_id, user_id, role)` with role ∈ {owner, editor, viewer}.
-- Every admin route guards its experiment via `requireExperimentAccess(locals.adminUser, experimentId, minRole)` from `$lib/server/collaborators`.
+- Every admin route guards its experiment via `requireExperimentAccess(locals.adminUser, experimentId, minRole)` from `$lib/server/collaborators`; `/admin/backup`, which exports every experiment, checks the platform role `admin` instead.
 - Non-collaborators get **404** (not 403) — hide existence rather than leak it.
 - Owners can invite by email through `pending_invites`; claim happens at next login via `claimInvitesForUser`.
 - Owner-invariant trigger blocks demoting/removing the last owner of an experiment (migrations 015 + 021).
