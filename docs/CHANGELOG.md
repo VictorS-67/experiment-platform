@@ -4,7 +4,7 @@ Newest first.
 
 ## Docs for agents and contributors, and row-level security (2026-12-19)
 
-- **Docs.** `CLAUDE.md` now imports `AGENTS.md`; the rules it held moved to `AGENTS.md`, `CONTRIBUTING.md` and `docs/ARCHITECTURE.md` (#4). `GLOSSARY.md` and the first four ADRs under `docs/adr/` are new, and `SUMMARY.md`, `docs/DATABASE.md`, `docs/E2E_TESTING_PLAYBOOK.md` and `docs/superpowers/` were retired (#6). `SECURITY.md` at the root is the reporting policy; the rest of `docs/SECURITY.md` moved to ADR 0004, `docs/ARCHITECTURE.md` and the README. The README, `docs/SCHEMA.md` and this changelog were brought up to date, and this changelog now runs newest first.
+- **Docs.** `CLAUDE.md` now imports `AGENTS.md`; the rules it held moved to `AGENTS.md`, `CONTRIBUTING.md` and `docs/ARCHITECTURE.md` (#4). `GLOSSARY.md` and the first four ADRs under `docs/adr/` are new, and `SUMMARY.md`, `docs/DATABASE.md`, `docs/E2E_TESTING_PLAYBOOK.md` and `docs/superpowers/` were retired (#6). `SECURITY.md` at the root is the reporting policy. Of the rest of `docs/SECURITY.md`, the invite attack and its reasons moved to ADR 0004, the invite paths and the backup to `docs/ARCHITECTURE.md`, and the Auth setup, the steps for an email outage and the rate-limit cleanup to the README; the other parts were deleted. The README, `docs/SCHEMA.md` and this changelog were brought up to date, and this changelog now runs newest first.
 - **Row-level security.** Migration 028 enables it on `admin_users`, the one table created without it (#5). Migration 029 drops the three insert policies that migration 003 created on `participants`, `responses` and `file_uploads`; the app never used them, since every write goes through the service role (#7). [tests/e2e/security/rls.spec.ts](../tests/e2e/security/rls.spec.ts) checks that the anon key, signed in or not, reads none of these rows and adds none.
 
 ## E2E suite runs in CI again (2026-12-18)
@@ -31,11 +31,11 @@ A new phase type, `timeline`, runs its trials with jsPsych inside the platform. 
 
 - **Subsequent-only gate.** `gatekeeperQuestion.initial` is optional. Without it, the widgets show at once on first encounter, and the gate asks after each save. Such a phase needs `allowMultipleResponses: true` and writes no skip rows (ADR 0003). `resolveGateVisibility` in [gate-visibility.ts](../src/lib/utils/gate-visibility.ts) decides from the prompt that resolves, not from the gatekeeper object (commit `7a3febf`).
 - **`skipToNext` removed.** No code ever read it, but the admin config editor showed it as a live checkbox. The migration rule strips it from stored configs.
-- **Stalled participants.** The admin data page flags participants who started responding, have been silent 7+ days, and have not finished. Coverage counts distinct stimuli, never responses. Migration 027 adds `last_response_at` to `participant_response_counts` and the view `participant_phase_stimulus_coverage`; apply it before the code. The stimulus-response-counts chart is back on the panel (commit `d91b0be`).
+- **Stalled participants.** The admin data page flags participants who started responding, have been silent 7+ days, and have not finished: in a chunked experiment, every chunk; otherwise, every stimulus of the first stimulus-response phase. Coverage counts distinct stimuli, never responses. Migration 027 adds `last_response_at` to `participant_response_counts` and the view `participant_phase_stimulus_coverage`; apply it before the code. The stimulus-response-counts chart is back on the panel (commit `d91b0be`).
 
 ## Admin views read past 1000 rows (2026-06-11)
 
-- Chunk progress, the data export and the stats stopped at 1000 rows. They now read every row (commit `92102d0`). `paginate()` takes an `orderBy`, so rows inserted during a read are not skipped or read twice.
+- Chunk progress, the data export and the stats stopped at 1000 rows. They now read every row (commit `92102d0`). `paginate()` takes an `orderBy`. Ordered by an append-only key such as `created_at`, with a unique tie-break, a read skips no row and reads none twice when rows are inserted during it.
 
 ## Scrubber, video click and tutorial replay (2026-05-11)
 
