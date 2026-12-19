@@ -226,9 +226,8 @@ export interface InviteOutcome {
 	/** True if Supabase Auth email was sent successfully. False/undefined when
 	 *  we couldn't send (no SMTP configured, rate-limited, etc.). When false,
 	 *  the invitee can use the platform's Forgot Password link to set their
-	 *  password once email delivery resumes; if SMTP is hard-broken, an admin
-	 *  must use the Supabase Dashboard manually (see README.md, "When email
-	 *  is down"). */
+	 *  password once email delivery resumes; if SMTP is hard-broken, README.md
+	 *  "When email is down" says what an admin can do. */
 	emailSent?: boolean;
 	emailError?: string;
 }
