@@ -35,7 +35,7 @@ A new phase type, `timeline`, runs its trials with jsPsych inside the platform. 
 
 ## Admin views read past 1000 rows (2026-06-11)
 
-- Chunk progress, the data export and the stats stopped at 1000 rows. They now read every row (commit `92102d0`). `paginate()` takes an `orderBy`. Ordered by an append-only key such as `created_at`, with a unique tie-break, a read skips no row and reads none twice when rows are inserted during it.
+- Chunk progress, the data export and the stats stopped at 1000 rows. They now read every row (commit `92102d0`). `paginate()` takes an `orderBy`, to keep the rows in one order from batch to batch.
 
 ## Scrubber, video click and tutorial replay (2026-05-11)
 
