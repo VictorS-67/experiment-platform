@@ -36,6 +36,7 @@ Then the E2E suite, against a local Supabase:
 
 ```bash
 supabase start                          # starts Postgres + GoTrue + Storage in Docker
+npx playwright install --with-deps chromium   # once per machine: the browser the suite drives
 eval "$(supabase status -o env)"        # exports API_URL, ANON_KEY, SERVICE_ROLE_KEY
 # .env.local-db holds local overrides — update it if your local keys change
 export PUBLIC_SUPABASE_URL=$API_URL PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY
@@ -142,7 +143,7 @@ Every pull request is reviewed before it is marked ready, by someone who did not
 - the change does what the issue asks, or the body when there is no issue, and the tests show it;
 - the diff holds nothing of "Participant data": no export, no credential, and no participant's data pasted into a test, a fixture, a doc or the body;
 - it brings back no pitfall of `docs/ARCHITECTURE.md`, "Pitfalls";
-- the browser still writes to no table or bucket of Supabase, and every admin route still guards its experiment with `requireExperimentAccess` (`docs/ARCHITECTURE.md`, "Architecture");
+- the browser still writes to no table or bucket of Supabase, every admin route that touches one experiment still guards it with `requireExperimentAccess`, and `/admin/backup`, which touches all of them, still checks the platform role `admin` instead (`docs/ARCHITECTURE.md`, "Architecture");
 - a migration that creates a table enables row-level security on it ("The code");
 - a change to the config schema that could invalidate stored configs went through the schema migration runbook ("Checks");
 - the docs describe what the branch changes as the branch leaves it;
