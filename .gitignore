@@ -35,6 +35,7 @@ notes/
 
 # Data exports — contain PII / session tokens, never commit
 backup-*.json
+*-responses-*.json
 *.csv
 configs/
 supabase/.temp/
