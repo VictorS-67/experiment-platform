@@ -12,8 +12,8 @@ ExperimentConfig
 ├── metadata
 │   ├── title: LocalizedString          # Record<string, string>
 │   ├── description: LocalizedString?
-│   ├── languages: string[]             # default ["en"]
-│   └── defaultLanguage: string         # default "en"
+│   ├── languages: LanguageCode[]       # default ["en"]; codes from LANGUAGE_CODES in schema.ts
+│   └── defaultLanguage: LanguageCode   # default "en"; must be in languages
 ├── registration
 │   ├── introduction
 │   │   ├── title, body: LocalizedString
@@ -22,7 +22,7 @@ ExperimentConfig
 │   └── fields: RegistrationField[]
 │       ├── id, type (text|number|email|select|multiselect|textarea|select-or-other)
 │       ├── label: LocalizedString, placeholder: LocalizedString?
-│       ├── required: boolean, defaultValue: string?
+│       ├── required: boolean (default true), defaultValue: string?
 │       ├── validation: { min?, max?, pattern? (max 200 chars), errorMessage? }?
 │       ├── options: [{ value, label }]?                    # required for select/select-or-other
 │       ├── otherLabel: LocalizedString?                    # select-or-other only
@@ -48,7 +48,7 @@ ExperimentConfig
 │   │   └── subsequent?: { text, yesLabel, noLabel: LocalizedString }  # re-prompt after a real response
 │   │       # At least one of initial/subsequent is required.
 │   │       # Omitting `initial` needs allowMultipleResponses: true, and the
-│   │       # phase then records no skip rows (see docs/SCHEMA.md notes).
+│   │       # phase then records no skip rows (see "gatekeeperQuestion behaviour" below).
 │   ├── responseWidgets: ResponseWidget[]       # For stimulus-response phases
 │   ├── timeline?                               # Required for timeline phases, refused on others
 │   │   ├── trialType: "pair"                   # two motion stimuli side by side, in sync, two-alternative choice
@@ -80,6 +80,7 @@ ExperimentConfig
 │   ├── type: "video" | "image" | "audio" | "text" | "motion" | "mixed"   # motion: stick-figure JSON, played by timeline phases
 │   ├── source: "upload" | "external-urls" | "supabase-storage"   # motion stimuli: not external-urls (CSP connect-src)
 │   ├── storagePath: string?
+│   ├── messageTemplate: string?                         # Text shown with each stimulus; {metadata.<key>} takes the item's metadata value
 │   ├── metadataKeys: string[]?                          # Editable list driving balance auto-gen + bulk import metadata columns
 │   ├── items: StimulusItem[]
 │   │   ├── id, type?, url?, filename?
@@ -97,7 +98,8 @@ ExperimentConfig
 └── completion?
     ├── title, body: LocalizedString
     ├── redirectUrl: string?
-    └── showSummary: boolean?
+    ├── showSummary: boolean?
+    └── feedbackWidgets: ResponseWidget[] (default [])
 ```
 
 ## Registration Field Types
@@ -111,8 +113,6 @@ ExperimentConfig
 | `select` | `<select>` dropdown | Requires `options` |
 | `multiselect` | Toggle buttons | Requires `options` |
 | `select-or-other` | `<select>` + conditional text | Requires `options` + `otherLabel`. Adds an "Other" entry automatically; when picked, an inline text input appears. Stores a **single string** in `registration_data[id]` — either the chosen option's value or the typed free-text. The UI-only sentinel `__OTHER__` is never stored. |
-
-**`select-or-other` storage contract**: `registration_data[id]` is always a plain string. If it matches a known option value, the participant picked from the list. If it doesn't, they typed free-text via the Other path. Migrated from a legacy two-field pattern using `scripts/migrate-select-or-other.ts`.
 
 **`gatekeeperQuestion` behaviour**: The `initial` block renders on first encounter (no response for the stimulus yet in the current chunk view, so an anchor's first encounter comes again in each chunk visit); `subsequent` (if configured) renders on re-prompt after a real response. Clicking "No" on first encounter writes a skip row with JSON `null` per widget. Clicking "No" after a real response only advances — no DB write.
 
@@ -129,30 +129,29 @@ Omitting `initial` means the phase **records no skip rows**: the initial gate's 
 | `select` | `<select>` dropdown | `options` (required) | `{widgetId}: "selectedValue"` |
 | `multiselect` | Toggle buttons | `options` (required) | `{widgetId}: "a,b,c"` |
 | `number` | `<input type="number">` | `min`, `max`, `step` | `{widgetId}: "value"` |
-| `likert` | Clickable number row | `min`, `max` (required), labels | `{widgetId}: "3"` |
-| `slider` | `<input type="range">` | `min`, `max` (required), `step`, labels | `{widgetId}: "value"` |
-| `timestamp-range` | Two capture buttons | `captureStartLabel`, `captureEndLabel`, `timestampReviewMode` | `{widgetId}_start`, `{widgetId}_end` |
+| `likert` | Clickable number row | `min`, `max` (required), `minLabel`, `maxLabel` | `{widgetId}: "3"` |
+| `slider` | `<input type="range">` | `min`, `max` (required), `step`, `minLabel`, `maxLabel` | `{widgetId}: "value"` |
+| `timestamp-range` | Two capture buttons | `captureStartLabel`, `captureEndLabel`, `timestampReviewMode` | `{widgetId}: "start-end"` |
 | `audio-recording` | MediaRecorder UI | `maxDurationSeconds`, `maxFileSizeMB` | `{widgetId}: "storage/path.webm"` |
 
-Shared optional fields: `conditionalOn`, `stepNumber`, `stepLabel`, `placeholder`.
+Shared fields: `required` (default true), and the optional `conditionalOn`, `stepNumber`, `stepLabel`, `placeholder`.
 
-**Timestamp-range detail**: Internally stores `"start,end"` comma-separated, split into `_start`/`_end` keys on save. `ReviewItemDisplay` detects pairs via hyphen-delimited regex and shows replay button.
+**Timestamp-range detail**: The widget holds `"start,end"` comma-separated, and the save stores it as one value, `"start-end"`. `ReviewItemDisplay` detects pairs via hyphen-delimited regex and shows replay button.
 
 ## Sentinel keys in `response_data`
 
-Beyond user-defined widget keys, the `response_data` JSONB blob can hold platform-injected metadata under `_`-prefixed keys (the sentinel convention):
+Beyond the widget keys, `response_data` can hold keys that start with `_`, which the platform adds. They are no widget answers:
 
 | Key | Set by | Purpose |
 |-----|--------|---------|
-| `_chunk` | client save call (any chunked URL) | Records which chunk visit this response came from. Lynchpin of per-chunk anchor accounting and CSV-export-friendly chunk attribution. |
-| `_timestamp` | (legacy) | Was previously injected by some clients; current code paths don't add it but the filter convention preserves it for backward compat. |
+| `_chunk` | client save call (any chunked URL) | Records which chunk visit this response came from. |
+| `_timestamp` | (legacy) | Was previously injected by some clients; current code paths don't add it. |
 
-All consumers that iterate widget keys must filter `!k.startsWith('_')` before treating values as widget answers. The save endpoint (`save/+server.ts`) explicitly bypasses `_`-prefixed keys in widget-ID validation. Adding a new sentinel later is a matter of injection + documentation; the filter convention picks it up automatically.
+**Anchor behaviour** (`StimulusItem.isAnchor: true`): the auto-generator pulls anchors out of the regular pool and replicates them once per chunk. Each chunk visit asks for an anchor again: its gatekeeper engages afresh, its navigation button starts neutral, and the saved-responses card hides the ratings of other chunks (test-retest blinding). Legacy responses without `_chunk` credit no chunk for an anchor.
 
-**Anchor behaviour** (`StimulusItem.isAnchor: true`): the auto-generator pulls anchors out of the regular pool and replicates them once per chunk. At runtime, the canonical `chunkCompletion: Map<id, 'completed' | 'skipped'>` derivation in the phase page treats an anchor as "done in this chunk" only when a response with `_chunk === currentChunkSlug` exists — so the gatekeeper engages fresh, the StimulusNav button stays neutral, and the saved-responses card hides prior-chunk ratings (test-retest blinding). Legacy responses without `_chunk` credit no chunk for an anchor.
+`docs/ARCHITECTURE.md`, "Pitfalls", gives the rules for code that reads these keys.
 
 ## Stimulus Naming
 
-- **Existing experiments**: Numeric IDs (`"4"`, `"4.mp4"`) — mapping in `previous_expe_data/`
-- **New experiments**: Use original filename as both `id` and `filename`
+- **IDs**: Use the original filename (without extension) as the stimulus `id`, and the filename as `filename`. Example: `{ "id": "walk_happy_01", "filename": "walk_happy_01.mp4" }`.
 - **Storage**: `stimuli/{experiment-slug}/{filename}` in Supabase Storage
