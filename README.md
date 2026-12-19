@@ -19,7 +19,7 @@ Built with **SvelteKit 5**, **Supabase**, and **Tailwind CSS**.
 - Stimulus chunking into blocks with Latin square / random-per-participant counterbalancing
 - Break screens between blocks with optional countdown timer + block-level progress display
 - Interactive tutorial with step-by-step overlay (Driver.js)
-- Bilingual support (English / Japanese) with in-app language switcher
+- Platform texts in English, French, Japanese and Chinese, with an in-app language switcher; each experiment chooses its languages
 - Session persistence via httpOnly cookies — close the browser, come back later
 
 **For Researchers (Admin Dashboard)**
@@ -38,12 +38,14 @@ Built with **SvelteKit 5**, **Supabase**, and **Tailwind CSS**.
 **Architecture Highlights**
 - Config-driven: everything renders from a validated JSON config stored as JSONB in Postgres
 - All database writes are server-side only (service role key) — the browser writes to no Supabase table or bucket; its one direct call is to Supabase Auth, on the reset-password page
-- Row-Level Security policies tightened across 8 migrations
+- Row-level security on every table: the anon key reads active experiments and writes no table
 - Session token rotation on every login + server-side registration and response validation
-- Rate limiting (per-IP sliding window) and CSRF origin checking on all API endpoints
+- Rate limiting (per IP and endpoint, fixed window) and CSRF origin checking on all API endpoints
 - DB errors never exposed to clients — generic messages surfaced, details logged server-side
 - Environment variable validation at startup (fail-fast)
 - Security headers: CSP, X-Frame-Options, Permissions-Policy, etc.
+
+`docs/ARCHITECTURE.md` describes how the platform is built.
 
 ---
 
@@ -51,7 +53,7 @@ Built with **SvelteKit 5**, **Supabase**, and **Tailwind CSS**.
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20.19+ or 22.12+ (CI uses Node 20)
 - A [Supabase](https://supabase.com) project (free tier works)
 
 ### 1. Clone and install
@@ -87,25 +89,14 @@ Run every SQL migration file in `supabase/migrations/` in numeric order against 
    ```sql
    INSERT INTO admin_users (user_id, role) VALUES ('<user-uuid>', 'admin');
    ```
-3. (Optional) Create a local `.credentials` file at the repo root with the admin email and password for local tooling / testing:
-   ```
-   email=you@example.com
-   password=your-password
-   ```
-   This file is gitignored and only used by local scripts and automated tests — never commit real credentials.
 
 ### 5. Seed an experiment (optional)
 
 ```bash
-node scripts/seed.js
+node scripts/seed.js configs/<your-config>.json
 ```
 
-This upserts a config JSON from the local `configs/` directory into the `experiments` table. (The `configs/` directory is gitignored — create your own config files locally.)
-
-If your experiment uses video stimuli in Supabase Storage:
-```bash
-node scripts/upload-all-videos.js
-```
+This upserts a config JSON from the local `configs/` directory into the `experiments` table. (The `configs/` directory is gitignored — create your own config files locally.) The script's header gives its other options. You can also create an experiment from the admin dashboard.
 
 ### 6. Run
 
@@ -113,43 +104,10 @@ node scripts/upload-all-videos.js
 npm run dev
 ```
 
-- Participant view: [http://localhost:5173/e/movement-onomatopoeia](http://localhost:5173/e/movement-onomatopoeia)
+- Participant view: `http://localhost:5173/e/<your-experiment-slug>`
 - Admin dashboard: [http://localhost:5173/admin](http://localhost:5173/admin)
 
----
-
-## Project Structure
-
-```
-src/
-├── hooks.server.ts              # Auth middleware + security headers
-├── lib/
-│   ├── config/schema.ts         # Zod schema — the source of truth for config shape
-│   ├── i18n/                    # Internationalization (en, ja)
-│   ├── server/                  # Server-only: Supabase client, data functions, admin functions
-│   ├── stores/                  # Svelte 5 rune-based stores (experiment, participant, responses)
-│   └── components/
-│       ├── admin/               # Config editor, form sections
-│       ├── layout/              # Header, modal, progress bar, stimulus nav
-│       ├── registration/        # Dynamic registration form
-│       ├── review/              # Review phase display + timestamp replay
-│       ├── stimuli/             # Video player, stimulus renderer
-│       ├── tutorial/            # Driver.js tutorial overlay
-│       └── widgets/             # All response widget types + audio recorder
-├── routes/
-│   ├── admin/                   # Admin dashboard routes
-│   └── e/[slug]/                # Participant-facing experiment routes
-configs/                         # Local experiment JSON configs (gitignored)
-scripts/                         # DB seeding + video upload scripts
-supabase/migrations/             # Sequential SQL migration files (001-013)
-```
-
----
-
-## Stimulus Naming Convention
-
-- **Existing experiments** (`movement-to-onomatopoeia`, `movement-description`): Stimulus items use numeric IDs (e.g., `"4"` → `4.mp4`) because response data already references these. Original filenames are stored in `metadata.originalName` for each stimulus item, with full mapping available in `previous_expe_data/{experiment}/{experiment}_Names.csv`.
-- **New experiments**: Use the original filename (without extension) as both the stimulus `id` and `filename`. Example: `{ "id": "JP_01_contempt_1_M", "filename": "JP_01_contempt_1_M.mp4" }`.
+`package.json` lists the other scripts. `CONTRIBUTING.md` gives the local Supabase setup and the checks.
 
 ---
 
@@ -169,7 +127,13 @@ Each experiment is defined by a single JSON object. Here's the high-level struct
     {
       "type": "stimulus-response",
       "responseWidgets": [/* text, likert, timestamp-range, audio-recording, ... */],
-      "gatekeeperQuestion": { "text": { "en": "Does this remind you of something?" } }
+      "gatekeeperQuestion": {
+        "initial": {
+          "text": { "en": "Does this remind you of something?" },
+          "yesLabel": { "en": "Yes" },
+          "noLabel": { "en": "No" }
+        }
+      }
     },
     {
       "type": "review",
@@ -200,21 +164,6 @@ See `docs/SCHEMA.md` for the full config schema reference.
 
 ---
 
-## Available Scripts
-
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start development server |
-| `npm run build` | Production build |
-| `npm run preview` | Preview production build |
-| `npm run check` | Run svelte-check (TypeScript + Svelte validation) |
-| `npm run test` | Run unit tests (Vitest) |
-| `npm run test:watch` | Run tests in watch mode |
-| `node scripts/seed.js` | Seed experiment config into database |
-| `node scripts/upload-all-videos.js` | Upload stimuli videos to Supabase Storage |
-
----
-
 ## Tech Stack
 
 | | |
@@ -224,6 +173,7 @@ See `docs/SCHEMA.md` for the full config schema reference.
 | **Styling** | [Tailwind CSS](https://tailwindcss.com) v4 |
 | **Validation** | [Zod](https://zod.dev) v4 |
 | **Tutorial** | [Driver.js](https://driverjs.com) |
+| **Timeline trials** | [jsPsych](https://www.jspsych.org) |
 | **Language** | TypeScript (strict mode) |
 
 ---
@@ -273,4 +223,4 @@ The rate limiter keeps its counters in the `rate_limits` table. The function `cl
 
 ## License
 
-Private project. All rights reserved.
+MIT. See `LICENSE`.
