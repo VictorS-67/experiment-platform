@@ -1,0 +1,12 @@
+-- admin_users was the only table created without row-level security. The anon
+-- key ships to every browser, so without RLS anyone holding it could list the
+-- admins and their roles.
+--
+-- No policy is added: every read and write of admin_users goes through the
+-- service-role client (getServerSupabase), which bypasses RLS. With RLS on and
+-- no policy, the anon and authenticated roles see no row.
+--
+-- The online database has had RLS on this table since 2026-12-19, enabled by
+-- hand; ENABLE on a table that already has it is a no-op, so this file is safe
+-- to apply there.
+ALTER TABLE admin_users ENABLE ROW LEVEL SECURITY;
