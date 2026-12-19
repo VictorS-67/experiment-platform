@@ -62,7 +62,7 @@ frame-ancestors 'none'
 ### Participant sessions
 - UUID `session_token` in httpOnly cookie (90-day maxAge).
 - Fresh token generated on every login via `rotateSessionToken()`.
-- 24h time-based rotation via `last_rotated_at` (migration 018).
+- 24h time-based rotation via `last_rotated_at` (migration 018), at the first page load under `/e/` once the token is 24 hours old.
 - DB expiry: tokens inactive >90 days are rejected.
 
 ### Admin sessions

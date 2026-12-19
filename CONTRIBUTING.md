@@ -143,7 +143,7 @@ Every pull request is reviewed before it is marked ready, by someone who did not
 - the change does what the issue asks, or the body when there is no issue, and the tests show it;
 - the diff holds nothing of "Participant data": no export, no credential, and no participant's data pasted into a test, a fixture, a doc or the body;
 - it brings back no pitfall of `docs/ARCHITECTURE.md`, "Pitfalls";
-- the browser still writes to no table or bucket of Supabase, and every admin route still guards its experiment with `requireExperimentAccess` (`docs/ARCHITECTURE.md`, "Architecture");
+- the browser still writes to no table or bucket of Supabase, every admin route still guards its experiment with `requireExperimentAccess`, and `/admin/backup` still checks the platform role `admin` (`docs/ARCHITECTURE.md`, "Architecture");
 - a migration that creates a table enables row-level security on it ("The code");
 - a change to the config schema that could invalidate stored configs went through the schema migration runbook ("Checks");
 - the docs describe what the branch changes as the branch leaves it;
