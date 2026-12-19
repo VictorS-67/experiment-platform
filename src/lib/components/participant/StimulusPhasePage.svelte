@@ -166,8 +166,8 @@
 	 * - Anchor stimuli on a chunked route: present only if a prior response
 	 *   has `_chunk === chunkSlug` (so anchors re-engage in each new chunk
 	 *   visit for test-retest reliability).
-	 * - Anchors with no `_chunk` field (legacy responses pre-F7): treated as
-	 *   if they belong to the participant's first chunk in their ordering.
+	 * - Anchors with no `_chunk` field (legacy responses pre-F7): credit no
+	 *   chunk (`isStimulusDoneInChunk`).
 	 * - Value 'completed' vs 'skipped' depends on whether the in-scope
 	 *   responses have any non-null widget value.
 	 */
@@ -200,7 +200,7 @@
 	});
 
 	// Gatekeeper state machine. `engage` is the first encounter on a stimulus
-	// (no prior responses); `continue` is the re-prompt after at least one
+	// (no response yet in the current chunk view, per chunkCompletion); `continue` is the re-prompt after at least one
 	// response has been saved (only reachable when allowMultipleResponses=true).
 	// Both the gatekeeper render and handleNo branch on this — engage's "No"
 	// writes a skip row, continue's "No" just advances ("no more to add").

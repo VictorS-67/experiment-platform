@@ -37,7 +37,7 @@ Built with **SvelteKit 5**, **Supabase**, and **Tailwind CSS**.
 
 **Architecture Highlights**
 - Config-driven: everything renders from a validated JSON config stored as JSONB in Postgres
-- All database writes are server-side only (service role key) — the browser never touches Supabase directly
+- All database writes are server-side only (service role key) — the browser writes to no Supabase table or bucket; its one direct call is to Supabase Auth, on the reset-password page
 - Row-Level Security policies tightened across 8 migrations
 - Session token rotation on every login + server-side registration and response validation
 - Rate limiting (per-IP sliding window) and CSRF origin checking on all API endpoints
