@@ -236,7 +236,38 @@ The project uses `@sveltejs/adapter-vercel` for deployment on Vercel.
 2. Import in Vercel
 3. Set the three environment variables (`PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`)
 4. Deploy
-5. Add the Vercel URL to Supabase Auth → URL Configuration → Redirect URLs (needed for admin login)
+5. Set the Supabase Auth URL configuration, as below
+
+### Supabase Auth configuration
+
+For every Supabase project the platform deploys against (local, staging, prod), verify **Auth → URL Configuration** in the Supabase dashboard before launching:
+
+1. **Site URL** = production hostname (no trailing slash). The default `http://localhost:3000` ends up in invite emails as the body text "You have been invited to create a user on …" — embarrassing on prod and confusing for invitees.
+2. **Redirect URLs** allowlist must include `${SITE_URL}/admin/**` (production), plus `http://localhost:5173/admin/**` for local dev. Without the allowlist entry, `supabase.auth.admin.inviteUserByEmail({ redirectTo })` silently falls back to Site URL and the invite-claim flow appears broken to the invitee. The same applies to `supabase.auth.resetPasswordForEmail({ redirectTo })`.
+3. (Optional, for prod) Custom SMTP. Free-tier built-in mailer is rate-limited to ~3-4 emails/hour and may land in spam — fine for ≤5 collaborators per experiment, painful beyond that.
+
+### When email is down
+
+Both invite delivery (`inviteUserByEmail`) and password reset (`resetPasswordForEmail`) go through the same Supabase Auth mailer. If that mailer is hard-broken — custom SMTP misconfigured, project-wide block, free-tier rate limit you can't wait through — the platform has no in-app way to give an invitee or stuck collaborator a working credential.
+
+Manual fallback (admin with Supabase project access required):
+
+1. Open the Supabase Dashboard → **Authentication → Users**.
+2. Find the affected email's row.
+3. Click ⋯ → **Send invite** (for an unclaimed pending invite) or **Send password recovery** (for a collaborator who already has an account).
+4. The Dashboard's email-send path is the same one the platform uses, so this only helps if the underlying issue was platform-side and not Supabase-side. If even the Dashboard can't send, the project's auth email is genuinely down — fix custom SMTP / wait for rate-limit reset / contact Supabase support.
+
+ADR 0004 says why the platform's UI does not offer this step.
+
+### Rate-limit rows
+
+The rate limiter keeps its counters in the `rate_limits` table. The function `cleanup_rate_limits()` deletes the old rows, but nothing in the platform calls it: schedule it, for example with `pg_cron`.
+
+---
+
+## Security
+
+`SECURITY.md` says how to report a vulnerability.
 
 ---
 

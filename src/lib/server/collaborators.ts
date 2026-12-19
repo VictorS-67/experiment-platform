@@ -227,7 +227,8 @@ export interface InviteOutcome {
 	 *  we couldn't send (no SMTP configured, rate-limited, etc.). When false,
 	 *  the invitee can use the platform's Forgot Password link to set their
 	 *  password once email delivery resumes; if SMTP is hard-broken, an admin
-	 *  must use the Supabase Dashboard manually (see SECURITY.md). */
+	 *  must use the Supabase Dashboard manually (see README.md, "When email
+	 *  is down"). */
 	emailSent?: boolean;
 	emailError?: string;
 }
@@ -313,10 +314,11 @@ export async function inviteCollaboratorByEmail(
 	// Note: we deliberately do NOT surface a server-generated recovery URL
 	// to the inviting admin on email failure. Doing so would let any owner
 	// take over the auth identity of any non-admin email by inviting it —
-	// see SECURITY.md "Invite-flow privilege boundary" for the full attack
-	// chain. The invitee uses the platform's Forgot Password page to set a
-	// password once email recovers; if SMTP is hard-broken, see SECURITY.md
-	// "Recovering when email is unavailable" for the manual Dashboard path.
+	// see docs/adr/0004-an-invite-never-gives-the-inviter-a-sign-in-link.md
+	// for the full attack chain. The invitee uses the platform's Forgot
+	// Password page to set a password once email recovers; if SMTP is
+	// hard-broken, see README.md "When email is down" for the manual
+	// Dashboard path.
 
 	return { kind: 'invited', claimUrl, emailSent, emailError };
 }

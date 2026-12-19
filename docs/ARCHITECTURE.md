@@ -12,6 +12,7 @@ Config-driven experiment/survey platform for academic research. SvelteKit 5 + Su
 - **Co-located tests**: `*.test.ts` files next to source (Vitest); E2E specs under `tests/e2e/` (Playwright, requires local Supabase)
 - **Migrations**: Sequential, numbered files in `supabase/migrations/`
 - **Audit + error logs**: Mutating admin actions write to `admin_audit_log`; unhandled 500s write to `error_log` via `reportError()` from `$lib/server/errors`
+- **Platform backup**: `/admin/backup` streams the experiments, participants and responses of the whole platform batch by batch (`paginate()` from `$lib/server/pagination`), so memory stays bounded. It leaves out the participants' `session_token`, so a leaked backup cannot take over a live session, and each call writes a `backup.export_all` row to `admin_audit_log`. A researcher exports one experiment from `/admin/experiments/[id]/data/export`
 - **Postgres-backed rate limiter**: `checkRateLimit(ip, endpoint, ...)` in `$lib/server/rate-limit` calls the `rate_limit_check` RPC — survives serverless cold starts
 - **Optimistic locking**: Config saves and rollbacks pass `expected_updated_at` through the `upsert_config_with_version` RPC; conflicts surface as `P0004` and become a 409 with the "modified by another admin" toast
 - **CSP via SvelteKit nonces**: `kit.csp` mode `'auto'` — `script-src` is nonce-bound, no `unsafe-inline` in script-src
@@ -44,6 +45,18 @@ A timeline phase (`type: 'timeline'`) runs its trials with jsPsych, on [Timeline
 4. Each pair shows two [stick-figure players](../src/lib/timeline/motion-player.ts) on one clock. The participant answers with a button or ←/→. The response time, and the minimum viewing time before the buttons wake, leave out the time the tab was hidden. A held key, or an arrow key pressed in a select, an input or a text area, does not answer.
 5. Each answer is saved before the next pair starts: one row per trial, `stimulus_id` = trial id, `response_data` = `{ left, right, chosen, side, rt, hidden_ms, position, role, kind, pred }`. A failed save shows an error and a retry button.
 6. The save endpoint parses the stored timeline for its defaults, checks the answer's shape ([pair-answer.ts](../src/lib/timeline/pair-answer.ts)) and adds `role`, `kind` and `pred` from the config. A retried save of a trial already saved returns the first row: the first answer wins.
+
+## Collaborator invites
+
+An owner invites a collaborator by email; the invite never shows the owner a sign-in link (ADR 0004). The invitee gets in one of these ways:
+
+- **Email-link path — fresh invitee** (Supabase `auth.users` row does NOT yet exist for this email): `inviteCollaboratorByEmail` calls `auth.admin.inviteUserByEmail`, which creates the auth row and emails an invite link. Clicking it → Supabase's hosted invite handler signs them in via OTP → bounces to `/admin/login?claim=...#access_token=...&type=invite` → login page short-circuits to `/admin/reset-password?claim=...#fragment` → they set a password → `/admin/login?claim=...&reset=success` → sign in → `claimInvitesForUser` runs and the collaborator row is created.
+- **Email-link path — already-registered invitee** (auth row exists, e.g. from a prior unclaimed invite): `inviteUserByEmail` would reject with "already registered". `sendInviteOrRecoveryEmail` falls back to `auth.resetPasswordForEmail` with `redirectTo` pointing at `/admin/reset-password?claim=...`. Clicking the recovery email lands them DIRECTLY on the password-set page (Supabase puts `type=recovery` in the fragment, which the page already handles). Same end-state: `/admin/login?claim=...&reset=success` → sign in → invite claims.
+- **Resend** uses the same branching: `resendPendingInvite` looks up the auth user and calls `sendInviteOrRecoveryEmail` with the right `isExistingUser` flag — so resending a stuck invite always sends a working email regardless of whether the user has been created yet.
+- **Manual claim-URL path (rare)**: invitee was given just the claim URL (no email) — they land on `/admin/login?claim=...` with no fragment, see the "you've been invited" banner that points them at **Forgot password?**, request a reset email through the platform's own forgot-password endpoint, set a password through the same `/admin/reset-password` page, then sign in.
+- **Admin-driven (no email at all)**: `README.md`, "When email is down".
+
+Revoking a pending invite also deletes the orphaned `auth.users` row when safe (no other pending invites for the email AND no `admin_users` row), so a re-invite for the same email starts cleanly.
 
 ## Key files
 
