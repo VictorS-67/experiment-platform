@@ -16,6 +16,35 @@ Config-driven experiment/survey platform for academic research. SvelteKit 5 + Su
 - **Optimistic locking**: Config saves and rollbacks pass `expected_updated_at` through the `upsert_config_with_version` RPC; conflicts surface as `P0004` and become a 409 with the "modified by another admin" toast
 - **CSP via SvelteKit nonces**: `kit.csp` mode `'auto'` — `script-src` is nonce-bound, no `unsafe-inline` in script-src
 
+## Phase types
+
+A phase is `stimulus-response`, `review` or `timeline`. The review and timeline phases work as below; the stimulus-response phase is the default path of the phase page, and its pitfalls are under "Pitfalls".
+
+### Review phases
+
+A review phase (`type: 'review'`) references another phase via `reviewConfig.sourcePhase`:
+
+1. Server loads the source phase's responses AND the review phase's own responses
+2. Client filters source responses (removes empty ones if `reviewConfig.filterEmpty: true`)
+3. Each source response is displayed with:
+   - The original stimulus (video/image/etc.) via `StimulusRenderer`
+   - The original response data (text values, formatted timestamps)
+   - A **replay button** for timestamp pairs — seeks video to start time, auto-pauses at end time via `timeupdate` event listener (`reviewConfig.replayMode: 'segment'`, the default; `'full-highlight'` plays the whole stimulus and highlights the segment)
+4. The participant fills in review-specific widgets from `reviewConfig.responseWidgets`
+5. The review response is saved with the source response's UUID as the `stimulus_id`
+6. Completion modal works the same as stimulus-response phases
+
+### Timeline phases
+
+A timeline phase (`type: 'timeline'`) runs its trials with jsPsych, on [TimelinePhase.svelte](../src/lib/components/participant/TimelinePhase.svelte). The phase route ([+page.svelte](../src/routes/e/[slug]/[phaseSlug]/+page.svelte)) sends it there; every other phase type goes to [StimulusPhasePage.svelte](../src/lib/components/participant/StimulusPhasePage.svelte). Its only trial type is `pair`:
+
+1. [order.ts](../src/lib/timeline/order.ts) builds the participant's order from the seed `participantId|phaseId`: practice first, then the trials shuffled, sides at random, each repeat after its original, at least `repeatMinDistance` trials later (at least 1), with the sides swapped. When the list is too short for that distance, the repeat goes last. Practice steps and main steps are numbered in their own orders (`position`).
+2. The page skips the trials already saved, so a reload resumes at the first unanswered pair. When the participant changes the language, the texts on screen change and the trial goes on.
+3. jsPsych and the [pair plugin](../src/lib/timeline/pair-plugin.ts) load in the browser only ("Pitfalls", "jsPsych loads in the browser only").
+4. Each pair shows two [stick-figure players](../src/lib/timeline/motion-player.ts) on one clock. The participant answers with a button or ←/→. The response time, and the minimum viewing time before the buttons wake, leave out the time the tab was hidden. A held key, or an arrow key pressed in a select, an input or a text area, does not answer.
+5. Each answer is saved before the next pair starts: one row per trial, `stimulus_id` = trial id, `response_data` = `{ left, right, chosen, side, rt, hidden_ms, position, role, kind, pred }`. A failed save shows an error and a retry button.
+6. The save endpoint parses the stored timeline for its defaults, checks the answer's shape ([pair-answer.ts](../src/lib/timeline/pair-answer.ts)) and adds `role`, `kind` and `pred` from the config. A retried save of a trial already saved returns the first row: the first answer wins.
+
 ## Key files
 
 | What | Where |
@@ -55,6 +84,12 @@ Each entry is a mistake that already cost a session, with the reason the code is
 - `$derived(expr)` — simple reactive expression: `let x = $derived(a + b)`
 - `$derived.by(() => {...})` — computed block that returns a value
 - `$derived(() => {...})` (with arrow returning object) returns a **function**, not the computed value. Always use `$derived.by` for blocks.
+
+### `$derived` over `$state` + `$effect`
+Prefer `$derived` for computed values. Using `$state` initialized by `$effect` causes one frame of stale data (render happens before effect runs).
+
+### Tailwind arbitrary values
+`h-[calc(...)]` can be unreliable in Tailwind 4. Prefer inline `style` attribute for dynamic sizing.
 
 ### `Math.random()` in reactivity
 Never use `Math.random()` inside `$derived.by` — it re-executes on every reactive update, reshuffling items. Use `seededShuffle()` from `$lib/utils` with a stable seed.
