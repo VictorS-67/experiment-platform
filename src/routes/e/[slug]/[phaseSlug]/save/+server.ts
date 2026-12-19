@@ -78,7 +78,7 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	}
 
 	// Review phases use the source-phase response UUID as stimulusId (see
-	// CLAUDE.md "Review phases use response UUIDs"), so we skip the
+	// docs/ARCHITECTURE.md "Review phases use response UUIDs"), so we skip the
 	// stimulus-items existence check for them.
 	if (phase.type !== 'review') {
 		const stimulusExists = config?.stimuli?.items?.some((s) => s.id === stimulusId);

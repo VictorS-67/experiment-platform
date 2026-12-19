@@ -5,7 +5,7 @@
 // Catches regressions against KNOWN config shapes that the E2E suite exercises.
 // To verify against actual prod data (which may have shapes the fixtures don't
 // represent), use `npm run check-configs` locally with prod creds — see
-// CLAUDE.md "Schema migration runbook".
+// CONTRIBUTING.md "Schema migration runbook".
 //
 // Exit codes:
 //   0 — every fixture validates (after migration rules applied)
@@ -68,7 +68,7 @@ console.log('');
 if (failures > 0) {
 	console.error(
 		`${failures} fixture(s) failed schema validation. ` +
-			`See CLAUDE.md "Schema migration runbook" for triage steps.`
+			`See CONTRIBUTING.md "Schema migration runbook" for triage steps.`
 	);
 	process.exit(1);
 }

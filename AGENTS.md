@@ -1,0 +1,27 @@
+# Working in experiment-platform
+
+Config-driven experiment/survey platform for academic research. SvelteKit 5 + Supabase + Tailwind + Zod. One deployment serves unlimited experiments defined by JSON configs.
+
+The rules live in the documents below; read each one when its condition holds.
+
+- `docs/ARCHITECTURE.md`: how the app is built and where things are. Read "Architecture" and "Key files" at the start of a task. Read "Pitfalls" before changing code or tests: each entry is a mistake that already cost a session.
+- `CONTRIBUTING.md`: participant data, local setup, the checks, branches, commits, the pull request body, the review and the merge. Read it before the first commit on a branch, and before writing an issue or a review. Read "Local setup" before running anything that reaches Supabase.
+- `docs/SCHEMA.md`: the experiment config schema and the widget types. Read it before writing a config or changing `src/lib/config/schema.ts`, which is the authoritative reference.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub issues on `VictorS-67/experiment-platform`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, once they exist. See `docs/agents/domain.md`.
+
+### PR body
+
+Load `mattpocock-skills:pr` before writing a PR body, for the forms of the Change outline's views and of before-and-after evidence. `CONTRIBUTING.md` holds the sections and their order.

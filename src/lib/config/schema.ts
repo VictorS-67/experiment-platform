@@ -246,7 +246,8 @@ const ResponseWidget = z
 // ---------------------------------------------------------------------------
 
 // Gatekeeper is rendered above the response widgets on a stimulus and gates
-// engagement. `initial` is shown the first time a stimulus is reached;
+// engagement. `initial` is shown the first time a stimulus is reached (for an
+// anchor, in each chunk visit);
 // `subsequent` (optional) overrides text/labels on re-prompts (after the
 // participant has saved at least one response and the phase is configured for
 // allowMultipleResponses). Falls back to `initial` when `subsequent` is
