@@ -27,7 +27,8 @@ test.describe('Row-level security', () => {
 			expect(asService.data).toEqual([{ user_id: ctx.adminUserId }]);
 
 			const asAnon = await anon.from('admin_users').select('user_id').eq('user_id', ctx.adminUserId);
-			expect(asAnon.data ?? []).toEqual([]);
+			expect(asAnon.error).toBeNull();
+			expect(asAnon.data).toEqual([]);
 		} finally {
 			await ctx.supabase.from('experiments').delete().eq('id', seeded.id);
 		}
