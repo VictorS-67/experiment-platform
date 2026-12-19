@@ -82,7 +82,11 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 
 Run every SQL migration file in `supabase/migrations/` in numeric order against your Supabase project (via the SQL Editor in the Supabase dashboard or the Supabase CLI). Keep this up to date as new migrations are added.
 
-### 4. Create an admin user
+### 4. Create the storage bucket
+
+In the Supabase dashboard (**Storage → New bucket**), create a private bucket named `experiments`. No migration creates it. It holds the stimuli of experiments whose `stimuli.source` is `"supabase-storage"`, and the participants' audio recordings. Upload each experiment's stimuli to the folder that its `stimuli.storagePath` names: a `storagePath` of `experiments/stimuli/<your-experiment-slug>/` names the folder `stimuli/<your-experiment-slug>/` of that bucket.
+
+### 5. Create an admin user
 
 1. Create a user in Supabase Auth (Dashboard → Authentication → Users → Add User)
 2. Insert a row into the `admin_users` table:
@@ -90,15 +94,17 @@ Run every SQL migration file in `supabase/migrations/` in numeric order against 
    INSERT INTO admin_users (user_id, role) VALUES ('<user-uuid>', 'admin');
    ```
 
-### 5. Seed an experiment (optional)
+### 6. Seed an experiment (optional)
 
 ```bash
-node scripts/seed.js configs/<your-config>.json
+node scripts/seed.js configs/<your-config>.json --allow-remote
 ```
+
+The script refuses a `PUBLIC_SUPABASE_URL` that is not localhost unless it gets `--allow-remote`, so that it cannot write to a production project by mistake. Against a local Supabase, leave the flag out.
 
 This upserts a config JSON from the local `configs/` directory into the `experiments` table. (The `configs/` directory is gitignored — create your own config files locally.) The script's header gives its other options. You can also create an experiment from the admin dashboard.
 
-### 6. Run
+### 7. Run
 
 ```bash
 npm run dev
@@ -190,7 +196,7 @@ The project uses `@sveltejs/adapter-vercel` for deployment on Vercel.
 
 ### Supabase Auth configuration
 
-For every Supabase project the platform deploys against (local, staging, prod), verify **Auth → URL Configuration** in the Supabase dashboard before launching:
+For every hosted Supabase project the platform deploys against (staging, prod), verify **Auth → URL Configuration** in the Supabase dashboard before launching. A local Supabase takes the same two settings from `site_url` and `additional_redirect_urls` under `[auth]` in `supabase/config.toml`; the repo's values name port 3000, and the dev server runs on 5173.
 
 1. **Site URL** = production hostname (no trailing slash). The default `http://localhost:3000` ends up in invite emails as the body text "You have been invited to create a user on …" — embarrassing on prod and confusing for invitees.
 2. **Redirect URLs** allowlist must include `${SITE_URL}/admin/**` (production), plus `http://localhost:5173/admin/**` for local dev. Without the allowlist entry, `supabase.auth.admin.inviteUserByEmail({ redirectTo })` silently falls back to Site URL and the invite-claim flow appears broken to the invitee. The same applies to `supabase.auth.resetPasswordForEmail({ redirectTo })`.
@@ -206,8 +212,6 @@ Manual fallback (admin with Supabase project access required):
 2. Find the affected email's row.
 3. Click ⋯ → **Send invite** (for an unclaimed pending invite) or **Send password recovery** (for a collaborator who already has an account).
 4. The Dashboard's email-send path is the same one the platform uses, so this only helps if the underlying issue was platform-side and not Supabase-side. If even the Dashboard can't send, the project's auth email is genuinely down — fix custom SMTP / wait for rate-limit reset / contact Supabase support.
-
-ADR 0004 says why the platform's UI does not offer this step.
 
 ### Rate-limit rows
 
