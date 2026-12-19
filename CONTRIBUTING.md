@@ -6,20 +6,20 @@ How a change reaches `main`: the participant data, the local setup, the checks, 
 
 What participants give an experiment (their registration data, their responses, their audio) is research data about people. It stays in the database and on the machine: none of it enters a commit, a pull request, an issue or a file attached to one.
 
-- **The exports are gitignored**: `backup-*.json`, `*.csv` and `configs/`, the exported experiment configs. Stage files by name (`git add <path>`), and read `git status` before each commit.
+- **The exports are gitignored**: `backup-*.json`, `*-responses-*.json`, `*.csv` and `configs/`, the exported experiment configs. Stage files by name (`git add <path>`), and read `git status` before each commit.
 - **A test fixture is made up, never copied from a participant.** The config fixtures under `tests/e2e/fixtures/` are anonymized.
 - **The E2E suite runs against a local Supabase only.** The `tests/e2e/fixtures.ts` safety guard refuses any non-local `PUBLIC_SUPABASE_URL` (override only with `E2E_ALLOW_REMOTE=yes-i-know-what-im-doing` for disposable test projects). Don't disable it.
 
 ## Local setup
 
 - `.env` — online Supabase credentials (gitignored, used by default; `.env.example` lists the keys)
-- `.env.local-db` — local Supabase overrides (gitignored, used by `dev:local`)
+- `.env.local-db` — local Supabase overrides (gitignored, used by `dev:local`). Create it before the first `dev:local`, with `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` from `supabase status`: without it, `dev:local` reaches the online database.
 
 `npm run dev` hits the online DB. `npm run dev:local` hits local Supabase at `http://127.0.0.1:54321`. Run `supabase start` before using the local mode. Both serve the app at `http://localhost:5173/`.
 
 `node scripts/seed.js [config-file]` inserts experiment configs into Supabase; its header gives the usage. It refuses a URL that is not local without `--allow-remote`.
 
-`node scripts/sync-remote-to-local.js [--storage]` copies all remote data to local Supabase and creates a local admin (`debug@local.dev` / `Debug1234!`). Run `supabase start` first. The script always sets the local `experiments` storage bucket to private (`public: false`), to match production.
+`node scripts/sync-remote-to-local.js [--storage]` copies all remote data to local Supabase and creates a local admin (`debug@local.dev` / `Debug1234!`). Run `supabase start` first. It first deletes every local row of `experiments`, `participants`, `responses`, `file_uploads`, `experiment_config_versions`, `pending_invites`, `experiment_collaborators` and `admin_users`. With `--storage`, it also copies the `experiments` storage bucket and sets the local one to private (`public: false`), to match production.
 
 ## Checks
 
@@ -29,6 +29,7 @@ The `CI` workflow (`.github/workflows/ci.yml`) runs on every pull request and on
 npm run check
 npm run test
 npm run check-configs:fixtures
+npm run build
 ```
 
 Then the E2E suite, against a local Supabase:
@@ -41,6 +42,8 @@ export PUBLIC_SUPABASE_URL=$API_URL PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY SUPABASE_
 npm run test:e2e                        # boots dev server via webServer + runs specs
 supabase stop
 ```
+
+Stop `npm run dev` before the suite: outside CI, Playwright reuses a server already on port 5173, and that one reaches the online database. Run these commands in a shell of their own: the exports stay set, `dotenv` keeps a variable already set, and `npm run check-configs` would then read the local database.
 
 ### Testing principles
 
@@ -103,8 +106,8 @@ Before a pull request is marked ready:
 - the `CI` workflow is green on the finished branch, a change to docs alone included;
 - after a `git fetch`, `git diff origin/main...HEAD --stat` names no export or other file of "Participant data";
 - a change to `src/lib/config/schema.ts` that could invalidate stored configs went through the schema migration runbook, and the body says what `npm run check-configs` reported;
-- `README.md`, `docs/SCHEMA.md` and `docs/ARCHITECTURE.md` describe the code as the branch leaves it, and a bug that cost a session has its entry in "Pitfalls";
-- the branch is rebased on `main`;
+- `README.md`, `docs/SCHEMA.md` and `docs/ARCHITECTURE.md` describe what the branch changes as the branch leaves it, and a bug that cost a session has its entry in "Pitfalls";
+- the branch is rebased on the branch it targets;
 - the review below has ended, and its fixes are in.
 
 ## Commits
@@ -139,10 +142,10 @@ Every pull request is reviewed before it is marked ready, by someone who did not
 - the change does what the issue asks, or the body when there is no issue, and the tests show it;
 - the diff holds nothing of "Participant data": no export, no credential, and no participant's data pasted into a test, a fixture, a doc or the body;
 - it brings back no pitfall of `docs/ARCHITECTURE.md`, "Pitfalls";
-- the browser still never writes to Supabase, and every admin route still guards its experiment with `requireExperimentAccess` (`docs/ARCHITECTURE.md`, "Architecture");
+- the browser still writes to no table or bucket of Supabase, and every admin route still guards its experiment with `requireExperimentAccess` (`docs/ARCHITECTURE.md`, "Architecture");
 - a migration that creates a table enables row-level security on it ("The code");
 - a change to the config schema that could invalidate stored configs went through the schema migration runbook ("Checks");
-- the docs describe the code as the branch leaves it;
+- the docs describe what the branch changes as the branch leaves it;
 - each claim in the Evidence names the command or the test that shows it.
 
 Round 1 is two reviews of the same diff, in parallel, each in a fresh session of its own, and the two are one round. A pull request that changes only prose, and no rule text (text that states a rule that a contributor or a check follows, wherever it is), gets one. A fault that both reviews raise is one finding, fixed once if it gets a fix, and it blocks if either triage blocks.
