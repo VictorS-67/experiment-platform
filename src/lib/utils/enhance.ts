@@ -2,7 +2,7 @@ import type { SubmitFunction } from '@sveltejs/kit';
 
 /**
  * Tiny `use:enhance` callback that just preserves field values after submit
- * (`reset: false` per CLAUDE.md's gotcha about SvelteKit's default form reset).
+ * (`reset: false` per the pitfall in docs/ARCHITECTURE.md about SvelteKit's default form reset).
  * Use when there's no loading flag or post-update cleanup to manage.
  */
 export const preserveFields: SubmitFunction = () => async ({ update }) => {

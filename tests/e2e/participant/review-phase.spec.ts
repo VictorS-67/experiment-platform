@@ -11,7 +11,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
  *   - the submitted review response stores `stimulus_id = <source response UUID>`
  *   - the review submission passes server-side validation (the `save` handler
  *     deliberately skips the stimuli-items existence check for review phases,
- *     which is exactly the surface CLAUDE.md calls out as hazardous)
+ *     which is exactly the surface docs/ARCHITECTURE.md calls out as hazardous)
  */
 
 let experimentId: string;

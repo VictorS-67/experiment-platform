@@ -11,7 +11,7 @@
 
 <!--
   Standardized "+ Add" affordance used throughout the config sections. Wraps
-  the Tailwind class string that appeared inline ~40 times before. CLAUDE.md
+  the Tailwind class string that appeared inline ~40 times before. docs/ARCHITECTURE.md
   warns that <button> inside <form> defaults to type="submit"; this component
   hardcodes type="button" to avoid that footgun.
 -->
