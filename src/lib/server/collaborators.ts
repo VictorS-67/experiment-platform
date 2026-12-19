@@ -317,8 +317,8 @@ export async function inviteCollaboratorByEmail(
 	// see docs/adr/0004-an-invite-never-gives-the-inviter-a-sign-in-link.md
 	// for the full attack chain. The invitee uses the platform's Forgot
 	// Password page to set a password once email recovers; if SMTP is
-	// hard-broken, see README.md "When email is down" for the manual
-	// Dashboard path.
+	// hard-broken, README.md "When email is down" says what an admin
+	// can do.
 
 	return { kind: 'invited', claimUrl, emailSent, emailError };
 }

@@ -16,5 +16,5 @@ The hole affected only emails not yet in `admin_users`: existing admins were pro
 ## Consequences
 
 - A URL that the invite flow shows an admin is bound to the platform's `claim_token`, or reaches the invitee only by email.
-- When email is down, an invitee waits for it, or an admin uses the Supabase dashboard by hand (`README.md`, "When email is down").
+- When the platform fails to send an invite, the invitee waits for email to work again, or an admin of the Supabase project sends the email from the Supabase dashboard. That email goes through the same mailer, so it helps only when the fault is on the platform's side (`README.md`, "When email is down").
 - A change to `inviteCollaboratorByEmail` or `resendPendingInvite` brings back no recovery or magic link that the inviting admin sees.
