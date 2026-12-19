@@ -4,6 +4,7 @@ Config-driven experiment/survey platform for academic research. SvelteKit 5 + Su
 
 The rules live in the documents below; read each one when its condition holds.
 
+- `README.md`: what the platform does, its quick start and its deployment. Read it before changing a setup or deployment step.
 - `GLOSSARY.md`: the terms of the domain. Use them in code, docs, issues and pull requests.
 - `docs/adr/`: the decisions and their reasons. Read those that touch the task before proposing a change that contradicts one.
 - `docs/ARCHITECTURE.md`: how the app is built and where things are. Read "Architecture" and "Key files" at the start of a task, and "Phase types" before changing a review or timeline phase. Read "Pitfalls" before changing code or tests: each entry is a mistake that already cost a session.
