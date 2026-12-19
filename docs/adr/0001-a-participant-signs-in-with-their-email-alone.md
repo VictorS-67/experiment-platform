@@ -1,6 +1,6 @@
 # A participant signs in with their email alone
 
-Participants do not use Supabase Auth: a participant registers in an experiment with an email address, and comes back by entering the same address, with no password and no emailed link. The server then sets a fresh `session_token` in an httpOnly cookie and rotates it after 24 hours (`src/routes/e/[slug]/auth/+server.ts`, `src/hooks.server.ts`). Participants are invited to each study and know whether they should register, and an emailed verification at every sign-in would be a much heavier step for them.
+Participants do not use Supabase Auth: a participant registers in an experiment with an email address, and comes back by entering the same address, with no password and no emailed link. The server then sets a fresh `session_token` in an httpOnly cookie, and replaces it at the first page load under `/e/` once it is 24 hours old (`src/routes/e/[slug]/auth/+server.ts`, `src/hooks.server.ts`). Participants are invited to each study and know whether they should register, and an emailed verification at every sign-in would be a much heavier step for them.
 
 ## Consequences
 

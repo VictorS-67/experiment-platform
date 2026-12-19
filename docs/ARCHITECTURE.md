@@ -7,7 +7,7 @@ Config-driven experiment/survey platform for academic research. SvelteKit 5 + Su
 - **Config-driven**: Experiment config (JSON → Zod → JSONB in Postgres) defines everything — registration, phases, stimuli, widgets, tutorials, completion
 - **Two auth systems**: Participants use custom session tokens (httpOnly cookies); admins use Supabase Auth verified against `admin_users` table
 - **Per-experiment collaborator roles**: Admins are not granted access to all experiments. Each experiment has rows in `experiment_collaborators(experiment_id, user_id, role)` where role ∈ {owner, editor, viewer}. Every admin route guards its experiment via `requireExperimentAccess(locals.adminUser, experimentId, minRole)` from `$lib/server/collaborators`. Owners can invite by email through `pending_invites` (claimed at next login)
-- **Server-only mutations**: Browser never writes to a Supabase table or bucket directly; the reset-password page calls Supabase Auth alone. Anon key reads active experiment configs only; service role key handles all CRUD
+- **Server-only mutations**: Browser never writes to a Supabase table or bucket directly; the reset-password page calls Supabase Auth alone. The app uses the anon key only to read active experiment configs and for Supabase Auth; service role key handles all CRUD. What else the anon key may do is set by the row-level security policies in `supabase/migrations/`
 - **Svelte 5 runes**: `$state` class stores in `.svelte.ts`, `$props()`, `$derived`/`$derived.by`, `$effect`, `$bindable`
 - **Co-located tests**: `*.test.ts` files next to source (Vitest); E2E specs under `tests/e2e/` (Playwright, requires local Supabase)
 - **Migrations**: Sequential, numbered files in `supabase/migrations/`
