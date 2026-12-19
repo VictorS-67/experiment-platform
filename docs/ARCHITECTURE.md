@@ -7,7 +7,7 @@ Config-driven experiment/survey platform for academic research. SvelteKit 5 + Su
 - **Config-driven**: Experiment config (JSON → Zod → JSONB in Postgres) defines everything — registration, phases, stimuli, widgets, tutorials, completion
 - **Two auth systems**: Participants use custom session tokens (httpOnly cookies); admins use Supabase Auth verified against `admin_users` table
 - **Per-experiment collaborator roles**: Admins are not granted access to all experiments. Each experiment has rows in `experiment_collaborators(experiment_id, user_id, role)` where role ∈ {owner, editor, viewer}. Every admin route guards its experiment via `requireExperimentAccess(locals.adminUser, experimentId, minRole)` from `$lib/server/collaborators`. Owners can invite by email through `pending_invites` (claimed at next login)
-- **Server-only mutations**: Browser never writes to Supabase directly. Anon key reads active experiment configs only; service role key handles all CRUD
+- **Server-only mutations**: Browser never writes to a Supabase table or bucket directly; the reset-password page calls Supabase Auth alone. Anon key reads active experiment configs only; service role key handles all CRUD
 - **Svelte 5 runes**: `$state` class stores in `.svelte.ts`, `$props()`, `$derived`/`$derived.by`, `$effect`, `$bindable`
 - **Co-located tests**: `*.test.ts` files next to source (Vitest); E2E specs under `tests/e2e/` (Playwright, requires local Supabase)
 - **Migrations**: Sequential, numbered files in `supabase/migrations/`
@@ -90,7 +90,7 @@ Must be an immediate child of `{#each}`, `{#if}`, `{:else}` blocks — not insid
 The Save Config indicator (`●`) compares against a canonical key-sorted JSON of `data.experiment.config`, not raw stringify. Postgres JSONB doesn't preserve key order on read AND Zod fills in defaults on parse — naive `JSON.stringify` comparison shows phantom dirty state forever. Re-sync `configJson` / `configState` from `data.experiment.config` inside the `enhance` callback after `await update({ reset: false })`.
 
 ### Gatekeeper `gateMode` state machine
-The stimulus phase page derives `gateMode: 'engage' | 'continue'` from whether any prior response exists for the current stimulus (`responseStore.byStimulus.get(currentItemId)?.length > 0`). This drives two behaviors:
+The stimulus phase page derives `gateMode: 'engage' | 'continue'` from whether the current stimulus is done in the current chunk view (`chunkCompletion.has(currentItemId)`, see below). This drives two behaviors:
 - **`gatePrompt`**: picks `phase.gatekeeperQuestion.subsequent` (if configured) when `gateMode === 'continue'`, otherwise `phase.gatekeeperQuestion.initial`. Resolves to `undefined` when the phase has no gatekeeper at all, or on a first encounter of a subsequent-only gate — that `undefined` is meaningful, and is what drives `resolveGateVisibility`.
 - **`handleNo()`**: when `gateMode === 'continue'` → just advance to next stimulus, no DB write; when `gateMode === 'engage'` → write a skip row with JSON `null` per widget, then advance.
 
@@ -151,8 +151,8 @@ The `ToastState` rune class in `$lib/utils/toast.svelte.ts` holds at most one ac
 ### `ConfirmationModal` magic phrase stays in English
 The phrase the user must type to confirm a destructive action ("delete experiment", "reset data", "delete user") is intentionally NOT localized. UX rationale: the obscurity is the safety mechanism — typing 削除 is too easy to do accidentally. If a future admin language is added, this phrase stays in English.
 
-### `parseStoredConfig()` defense-in-depth on every config read
-Every code path that returns config to downstream consumers (admin or participant) calls `parseStoredConfig()` first. This catches schema drift on JSONB reads — a config that was valid when saved but no longer parses under the current schema fails loudly rather than silently rendering broken UI. Don't try to "optimize" by skipping this.
+### `parseStoredConfig()` defense-in-depth on config writes
+Every path of `$lib/server/admin.ts` that stores a config (create, update, clone, save, version rollback) calls `parseStoredConfig()` first, and the participant layout validates the config it loads with the schema. `getExperiment`, which the admin pages read, returns the stored config unparsed. This catches schema drift on JSONB reads — a config that was valid when saved but no longer parses under the current schema fails loudly rather than silently rendering broken UI. Don't try to "optimize" by skipping this.
 
 ### Custom video scrubber owns the controls — don't re-add native `controls`
 The `<video>` in [VideoPlayer.svelte](../src/lib/components/stimuli/VideoPlayer.svelte) intentionally has NO `controls` attribute. Participant-facing playback UI is rendered by [MediaScrubber.svelte](../src/lib/components/stimuli/MediaScrubber.svelte): play/pause, custom range slider that calls `media.fastSeek(t)` (Chrome/Safari) or `media.currentTime = t` (Firefox) on every input event, time readout, and a marker overlay. Reasons not to revert: Chrome's native scrubber doesn't seek live during drag (the participant's selected frame doesn't follow the thumb until release — fatal for a moment-picking task), and the seek pipeline coalesces requests so fast scrubs don't queue up decoder work the device can't drain. Audio stimuli still use native `<audio controls>` — no scrubber there, audio has no frame-following requirement.

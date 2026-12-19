@@ -149,7 +149,7 @@ Beyond user-defined widget keys, the `response_data` JSONB blob can hold platfor
 
 All consumers that iterate widget keys must filter `!k.startsWith('_')` before treating values as widget answers. The save endpoint (`save/+server.ts`) explicitly bypasses `_`-prefixed keys in widget-ID validation. Adding a new sentinel later is a matter of injection + documentation; the filter convention picks it up automatically.
 
-**Anchor behaviour** (`StimulusItem.isAnchor: true`): the auto-generator pulls anchors out of the regular pool and replicates them once per chunk. At runtime, the canonical `chunkCompletion: Map<id, 'completed' | 'skipped'>` derivation in the phase page treats an anchor as "done in this chunk" only when a response with `_chunk === currentChunkSlug` exists — so the gatekeeper engages fresh, the StimulusNav button stays neutral, and the saved-responses card hides prior-chunk ratings (test-retest blinding). Legacy responses without `_chunk` are treated as belonging to the participant's first chunk in their resolved order.
+**Anchor behaviour** (`StimulusItem.isAnchor: true`): the auto-generator pulls anchors out of the regular pool and replicates them once per chunk. At runtime, the canonical `chunkCompletion: Map<id, 'completed' | 'skipped'>` derivation in the phase page treats an anchor as "done in this chunk" only when a response with `_chunk === currentChunkSlug` exists — so the gatekeeper engages fresh, the StimulusNav button stays neutral, and the saved-responses card hides prior-chunk ratings (test-retest blinding). Legacy responses without `_chunk` credit no chunk for an anchor.
 
 ## Stimulus Naming
 
