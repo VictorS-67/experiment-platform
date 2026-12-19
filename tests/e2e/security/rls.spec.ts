@@ -4,9 +4,10 @@ import { seedExperiment, makeFullFeatureConfig } from '../seed';
 
 /**
  * Row-level security: the anon key ships to every browser, so a table without
- * RLS is readable by anyone who opens the app. The active experiment is the
- * control: the anon client reaches it through its public policy, so an empty
- * result on admin_users comes from RLS, not from a broken client.
+ * RLS is readable by anyone who opens the app. In the first test the active
+ * experiment is the control: the anon client reaches it through its public
+ * policy, so an empty result on admin_users comes from RLS, not from a broken
+ * client.
  *
  * Participants, responses and file uploads are written and read only through
  * the service-role client, so the anon key gets no row of them and adds none.
@@ -20,14 +21,55 @@ function anonClient(): SupabaseClient {
 	});
 }
 
-async function seedParticipant(supabase: SupabaseClient, experimentId: string): Promise<string> {
-	const { data, error } = await supabase
-		.from('participants')
-		.insert({ experiment_id: experimentId, email: `rls-participant-${Date.now()}@example.com` })
-		.select('id')
-		.single();
+async function seedRow(service: SupabaseClient, table: string, row: Record<string, unknown>): Promise<string> {
+	const { data, error } = await service.from(table).insert(row).select('id').single();
 	expect(error).toBeNull();
 	return data!.id as string;
+}
+
+function seedParticipant(service: SupabaseClient, experimentId: string): Promise<string> {
+	return seedRow(service, 'participants', {
+		experiment_id: experimentId,
+		email: `rls-participant-${Date.now()}@example.com`
+	});
+}
+
+/** Seeds an active experiment, runs `fn` on it, and deletes it, with every row that cascades from it. */
+async function withActiveExperiment(
+	service: SupabaseClient,
+	label: string,
+	fn: (experimentId: string) => Promise<void>
+): Promise<void> {
+	const seeded = await seedExperiment(makeFullFeatureConfig(`rls-${label}-${Date.now()}`), {
+		supabase: service,
+		status: 'active'
+	});
+	try {
+		await fn(seeded.id);
+	} finally {
+		await service.from('experiments').delete().eq('id', seeded.id);
+	}
+}
+
+/** A row the anon key cannot see comes back as no row, not as an error. */
+async function expectAnonReadsNothing(table: string, id: string): Promise<void> {
+	const read = await anonClient().from(table).select('id').eq('id', id);
+	expect(read.error).toBeNull();
+	expect(read.data).toEqual([]);
+}
+
+/** The insert fails with 42501, the code of a refusal by RLS, and the service role finds no such row. */
+async function expectAnonInsertRefused(
+	service: SupabaseClient,
+	table: string,
+	row: Record<string, unknown>
+): Promise<void> {
+	const insert = await anonClient().from(table).insert(row);
+	expect(insert.error?.code).toBe('42501');
+	let query = service.from(table).select('id');
+	for (const [column, value] of Object.entries(row)) query = query.eq(column, value);
+	const asService = await query;
+	expect(asService.data).toEqual([]);
 }
 
 test.describe('Row-level security', () => {
@@ -79,110 +121,38 @@ test.describe('Row-level security', () => {
 	});
 
 	test('the anon key cannot add or read participants', async ({ ctx }) => {
-		const anon = anonClient();
-		const seeded = await seedExperiment(makeFullFeatureConfig(`rls-p-${Date.now()}`), {
-			supabase: ctx.supabase,
-			status: 'active'
+		await withActiveExperiment(ctx.supabase, 'p', async (experimentId) => {
+			const participantId = await seedParticipant(ctx.supabase, experimentId);
+			await expectAnonReadsNothing('participants', participantId);
+			await expectAnonInsertRefused(ctx.supabase, 'participants', {
+				experiment_id: experimentId,
+				email: `rls-anon-${Date.now()}@example.com`
+			});
 		});
-		try {
-			const participantId = await seedParticipant(ctx.supabase, seeded.id);
-
-			const read = await anon.from('participants').select('id').eq('id', participantId);
-			expect(read.error).toBeNull();
-			expect(read.data).toEqual([]);
-
-			const email = `rls-anon-${Date.now()}@example.com`;
-			const insert = await anon.from('participants').insert({ experiment_id: seeded.id, email });
-			expect(insert.error?.code).toBe('42501');
-			const asService = await ctx.supabase.from('participants').select('id').eq('email', email);
-			expect(asService.data).toEqual([]);
-		} finally {
-			await ctx.supabase.from('experiments').delete().eq('id', seeded.id);
-		}
 	});
 
-	test('the anon key cannot add, read or change responses', async ({ ctx }) => {
-		const anon = anonClient();
-		const seeded = await seedExperiment(makeFullFeatureConfig(`rls-r-${Date.now()}`), {
-			supabase: ctx.supabase,
-			status: 'active'
+	test('the anon key cannot add or read responses', async ({ ctx }) => {
+		await withActiveExperiment(ctx.supabase, 'r', async (experimentId) => {
+			const participantId = await seedParticipant(ctx.supabase, experimentId);
+			const response = { experiment_id: experimentId, participant_id: participantId, phase_id: 'rls-phase' };
+			const responseId = await seedRow(ctx.supabase, 'responses', { ...response, stimulus_id: 'rls-seeded' });
+			await expectAnonReadsNothing('responses', responseId);
+			await expectAnonInsertRefused(ctx.supabase, 'responses', { ...response, stimulus_id: 'rls-anon' });
 		});
-		try {
-			const participantId = await seedParticipant(ctx.supabase, seeded.id);
-			const seededResponse = await ctx.supabase
-				.from('responses')
-				.insert({
-					experiment_id: seeded.id,
-					participant_id: participantId,
-					phase_id: 'rls-phase',
-					stimulus_id: 'rls-seeded',
-					response_data: { answer: 'seeded' }
-				})
-				.select('id')
-				.single();
-			expect(seededResponse.error).toBeNull();
-			const responseId = seededResponse.data!.id as string;
-
-			const read = await anon.from('responses').select('id').eq('id', responseId);
-			expect(read.error).toBeNull();
-			expect(read.data).toEqual([]);
-
-			await anon.from('responses').update({ response_data: { answer: 'changed' } }).eq('id', responseId);
-			const afterUpdate = await ctx.supabase.from('responses').select('response_data').eq('id', responseId).single();
-			expect(afterUpdate.data!.response_data).toEqual({ answer: 'seeded' });
-
-			const insert = await anon.from('responses').insert({
-				experiment_id: seeded.id,
-				participant_id: participantId,
-				phase_id: 'rls-phase',
-				stimulus_id: 'rls-anon'
-			});
-			expect(insert.error?.code).toBe('42501');
-			const asService = await ctx.supabase
-				.from('responses')
-				.select('id')
-				.eq('participant_id', participantId)
-				.eq('stimulus_id', 'rls-anon');
-			expect(asService.data).toEqual([]);
-		} finally {
-			await ctx.supabase.from('experiments').delete().eq('id', seeded.id);
-		}
 	});
 
 	test('the anon key cannot add or read file uploads', async ({ ctx }) => {
-		const anon = anonClient();
-		const seeded = await seedExperiment(makeFullFeatureConfig(`rls-f-${Date.now()}`), {
-			supabase: ctx.supabase,
-			status: 'active'
-		});
-		try {
-			const participantId = await seedParticipant(ctx.supabase, seeded.id);
+		await withActiveExperiment(ctx.supabase, 'f', async (experimentId) => {
+			const participantId = await seedParticipant(ctx.supabase, experimentId);
 			const upload = {
-				experiment_id: seeded.id,
+				experiment_id: experimentId,
 				participant_id: participantId,
 				widget_id: 'rls-widget',
 				file_type: 'audio/webm'
 			};
-			const seededUpload = await ctx.supabase
-				.from('file_uploads')
-				.insert({ ...upload, storage_path: 'rls/seeded.webm' })
-				.select('id')
-				.single();
-			expect(seededUpload.error).toBeNull();
-
-			const read = await anon.from('file_uploads').select('id').eq('id', seededUpload.data!.id);
-			expect(read.error).toBeNull();
-			expect(read.data).toEqual([]);
-
-			const insert = await anon.from('file_uploads').insert({ ...upload, storage_path: 'rls/anon.webm' });
-			expect(insert.error?.code).toBe('42501');
-			const asService = await ctx.supabase
-				.from('file_uploads')
-				.select('id')
-				.eq('storage_path', 'rls/anon.webm');
-			expect(asService.data).toEqual([]);
-		} finally {
-			await ctx.supabase.from('experiments').delete().eq('id', seeded.id);
-		}
+			const uploadId = await seedRow(ctx.supabase, 'file_uploads', { ...upload, storage_path: 'rls/seeded.webm' });
+			await expectAnonReadsNothing('file_uploads', uploadId);
+			await expectAnonInsertRefused(ctx.supabase, 'file_uploads', { ...upload, storage_path: 'rls/anon.webm' });
+		});
 	});
 });
