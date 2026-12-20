@@ -196,7 +196,7 @@ The project uses `@sveltejs/adapter-vercel` for deployment on Vercel.
 
 ### Supabase Auth configuration
 
-For every hosted Supabase project the platform deploys against (staging, prod), verify **Auth → URL Configuration** in the Supabase dashboard before launching. A local Supabase takes the same two settings from `site_url` and `additional_redirect_urls` under `[auth]` in `supabase/config.toml`: the site URL is the dev server, `http://localhost:5173`, and the redirect allow list is its `/admin/**` paths, at `localhost` and at `127.0.0.1`.
+For every hosted Supabase project the platform deploys against (staging, prod), verify **Auth → URL Configuration** in the Supabase dashboard before launching. A local Supabase takes the same two settings from `site_url` and `additional_redirect_urls` under `[auth]` in `supabase/config.toml`: the site URL is the dev server, `http://localhost:5173`, and the redirect allow list is its `/admin/**` paths, at `localhost` and at `127.0.0.1`. A local Supabase reads these values when it starts: after a change, run `supabase stop` and `supabase start`.
 
 1. **Site URL** = production hostname (no trailing slash). A hosted project's default, `http://localhost:3000`, ends up in invite emails as the body text "You have been invited to create a user on …" — embarrassing on prod and confusing for invitees.
 2. **Redirect URLs** allowlist must include `${SITE_URL}/admin/**` (production), plus `http://localhost:5173/admin/**` for local dev. Without the allowlist entry, `supabase.auth.admin.inviteUserByEmail({ redirectTo })` silently falls back to Site URL and the invite-claim flow appears broken to the invitee. The same applies to `supabase.auth.resetPasswordForEmail({ redirectTo })`.
