@@ -99,8 +99,8 @@ export const actions: Actions = {
 			// SMTP-failed UX: invitee uses Forgot Password from /admin/login
 			// (linked from the page) once email starts flowing again. The
 			// recovery-URL fallback used to live here but was removed for
-			// security reasons — see SECURITY.md "Invite-flow privilege
-			// boundary".
+			// security reasons — see
+			// docs/adr/0004-an-invite-never-gives-the-inviter-a-sign-in-link.md.
 			const baseMessage = outcome.emailSent
 				? `Invite emailed to ${email}.`
 				: `Email could not be sent (${outcome.emailError ?? 'no SMTP configured'}). Share the link below — once email is working again, your invitee can use the "Forgot password" link on the sign-in page to set a password and accept.`;

@@ -167,7 +167,7 @@
 		</div>
 	{/if}
 
-	<Field label="Message template (optional)" help="Shown below each stimulus. Use {'{metadata.key}'} for per-stimulus values.">
+	<Field label="Message template (optional)" help="Shown below each stimulus in stimulus-response and review phases and the tutorial, not in timeline phases. Use {'{metadata.key}'} for per-stimulus values.">
 		<input
 			type="text"
 			value={config.stimuli.messageTemplate ?? ''}
