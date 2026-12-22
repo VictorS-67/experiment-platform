@@ -25,6 +25,10 @@ The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 
 Single-context: `GLOSSARY.md` at the repo root and `docs/adr/`. See `docs/agents/domain.md`.
 
+### Review page
+
+The part of the skill `review-page` is `scripts/review/`. Read `docs/agents/review-page.md` before making a review page for an open decision, and when `scripts/review/part.test.ts` fails.
+
 ### PR body
 
 Load `mattpocock-skills:pr` before writing a PR body, for the forms of the Change outline's views and of before-and-after evidence. `CONTRIBUTING.md` holds the sections and their order.
