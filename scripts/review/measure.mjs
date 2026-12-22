@@ -114,12 +114,12 @@ async function main() {
 		}
 	}));
 
-	if (plan) return writeFileSync(out, JSON.stringify(Object.fromEntries(results.map((r) => [r.id, r.run]))));
+	if (plan) return writeFileSync(out, JSON.stringify(Object.fromEntries(rows.map((r) => [r.id, results.find((x) => x.id === r.id)?.run ?? { error: null, pictures: {} }]))));
 	const found = Object.fromEntries(rows.map((r) => [r.id, {}])), trace = structuredClone(found);
 	const skipped = { 'scripts/*': 'a person runs these by hand, and some of them change or copy a whole database' };
 	for (const r of results) { Object.assign(found[r.id], r.found); Object.assign(trace[r.id], r.trace); Object.assign(skipped, r.skipped); }
 	const finds = 'page, endpoint and action of the app, asks for it as each kind of visitor, and takes a participant from the link to the end in a browser,';
-	const line = 'Between the first boxes, a line joins code that ran and that names the other in its text; the call was not measured. Every other line comes from the runs.';
+	const line = 'Between the first boxes, a line joins code that ran, where one side names the other in its text or the framework calls it after `handle`; the call was not measured. Every other line comes from the runs.';
 	writeFileSync(out, JSON.stringify({ found, trace, skipped, takes: 'an experiment', finds, unit: 'runs', line }));
 	say(`${new Set(Object.values(found).flatMap(Object.keys)).size} runs on ${rows.length} examples, ${Object.keys(skipped).length} not run`);
 }

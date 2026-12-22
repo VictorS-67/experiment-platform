@@ -79,7 +79,7 @@ export const FORMS = [
 
 const phases = (w) => w.config.phases;
 const widgetsOf = (p) => (p.type === 'review' ? p.reviewConfig.responseWidgets : p.responseWidgets) ?? [];
-/** An answer to the first stimulus of a phase that `who` has not answered yet, else to its first one. */
+/** A response to the first stimulus of a phase that has none of `who` yet, else to its first one. */
 async function next(w, phase, who) {
 	const { data } = await w.env.db.from('responses').select('id, phase_id, stimulus_id').eq('participant_id', w.ids[who] ?? w.ids.cam).order('created_at').order('id');
 	const done = new Set(data.filter((r) => r.phase_id === phase.id).map((r) => r.stimulus_id));

@@ -194,6 +194,7 @@ async function mails(w) {
 }
 
 const start = Date.now();
+await app.coverage(); // what ran to open the app and find the routes belongs to no run
 await parts[task.part]();
 writeFileSync(task.out, JSON.stringify({ found, trace, skipped, run, seconds: (Date.now() - start) / 1000 }));
 process.exit(0);

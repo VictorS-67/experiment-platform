@@ -41,15 +41,15 @@ export async function storeStimuli(db) {
 		must(await db.storage.from(BUCKET).upload(`stimuli/pairs/${name}.json`, figure(reach), { contentType: 'application/json', upsert: true }), name);
 }
 
-/** A made-up answer to a widget: another one for each stimulus, the same in each run. */
-function answer(widget, n) {
+/** A made-up value of a response widget: another one for each stimulus, the same in each run. */
+function valueOf(widget, n) {
 	const { min = 1, max = 5 } = widget.config ?? {};
 	if (widget.type === 'likert') return String(min + (n % (max - min + 1)));
 	return n % 3 === 2 ? `Words, with a comma and "quotes" ${n}` : `Some words ${n}`;
 }
 
 /** What a participant who has done `share` of the experiment has saved. */
-function answersOf(config, share) {
+function responsesOf(config, share) {
 	const rows = [];
 	const chunks = config.stimuli.chunking?.enabled ? config.stimuli.chunking.chunks : null;
 	for (const phase of config.phases) {
@@ -62,14 +62,14 @@ function answersOf(config, share) {
 			});
 		} else if (phase.type === 'review') {
 			rows.filter((r) => r.phase_id === phase.reviewConfig.sourcePhase && Object.values(r.response_data).some((v) => v !== null)).forEach((source, i) =>
-				add({ source }, Object.fromEntries(phase.reviewConfig.responseWidgets.map((w) => [w.id, answer(w, i)])))
+				add({ source }, Object.fromEntries(phase.reviewConfig.responseWidgets.map((w) => [w.id, valueOf(w, i)])))
 			);
 		} else {
 			const visits = chunks ? chunks.flatMap((c) => c.blocks.flatMap((b) => b.stimulusIds).map((id) => [id, c.slug])) : config.stimuli.items.map((s) => [s.id, null]);
 			const seen = {};
 			visits.forEach(([id, chunk], i) => {
 				const skipped = phase.gatekeeperQuestion?.initial && i === 1;
-				const data = Object.fromEntries(phase.responseWidgets.map((w, k) => [w.id, skipped ? null : answer(w, i + k)]));
+				const data = Object.fromEntries(phase.responseWidgets.map((w, k) => [w.id, skipped ? null : valueOf(w, i + k)]));
 				seen[id] = (seen[id] ?? -1) + 1;
 				add(id, chunk ? { ...data, _chunk: chunk } : data, seen[id]);
 			});
@@ -113,14 +113,14 @@ export async function makeWorld(env, tag, config, status) {
 		label(pid, who);
 		label(token, `session of ${who}`);
 		world.cookies[who] = { session_token: token };
-		const rows = answersOf(config, share).map((row, i) => ({ row, time: at(60 * (k + 1) + i) }));
+		const rows = responsesOf(config, share).map((row, i) => ({ row, time: at(60 * (k + 1) + i) }));
 		const save = async (list) => {
 			if (!list.length) return;
 			const saved = must(await db.from('responses').insert(list.map(({ row, time }) => ({ ...row, stimulus_id: row.stimulus_id.source?.id ?? row.stimulus_id, experiment_id: id, participant_id: pid, created_at: time, updated_at: time }))).select('id'), 'responses');
 			saved.forEach((r, i) => (list[i].row.id = r.id));
 		};
 		await save(rows.filter(({ row }) => !row.stimulus_id.source));
-		await save(rows.filter(({ row }) => row.stimulus_id.source)); // an answer about an answer needs its id
+		await save(rows.filter(({ row }) => row.stimulus_id.source)); // a review response needs the id of its source
 	}
 	must(await db.from('experiments').update({ updated_at: at(1) }).eq('id', id), 'date');
 	await dump(world);
@@ -142,7 +142,7 @@ export async function dump(world) {
 	for (const p of tables.participants) world.labels[p.id] ??= `<${p.email.split('.')[0]}>`;
 	for (const e of tables.experiments) world.labels[e.id] ??= `<${e.slug.replace(`-${world.tag}`, '')}>`;
 	for (const r of [...tables.responses].sort((a, b) => a.created_at.localeCompare(b.created_at)))
-		world.labels[r.id] ??= `<answer of ${world.labels[r.participant_id]} in ${r.phase_id} to ${world.labels[r.stimulus_id] ?? r.stimulus_id}, ${r.response_index}>`;
+		world.labels[r.id] ??= `<response of ${world.labels[r.participant_id]} in ${r.phase_id} to ${world.labels[r.stimulus_id] ?? r.stimulus_id}, ${r.response_index}>`;
 	for (const v of tables.experiment_config_versions) world.labels[v.id] ??= `<version ${v.version_number}>`;
 	const name = (t, r) => `${t} ${r.id ?? r.n ?? `${r.experiment_id} ${r.user_id}`}`;
 	const rows = Object.fromEntries(Object.entries(tables).flatMap(([t, list]) => list.map((r) => [name(t, r), r])));

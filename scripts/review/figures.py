@@ -13,9 +13,9 @@ def figures(words: dict, runs: dict) -> dict:
         twin = example.get("twin")
         found[name] = {
             "pictures": shown["today"],
-            "before": [shown["today"][p] for p in example["before_pictures"]],
-            "today": [shown["today"][p] for p in example["screens"]],
-            "right": [runs["today"][twin]["pictures"][p] for p in example["screens"]] if twin else [],
-            "options": {option: [pictures[p] for p in example["screens"]] for option, pictures in shown.items()},
+            "before": [shown["today"][p] for p in example.get("before_pictures", [])],
+            "today": [shown["today"][p] for p in example.get("screens", [])],
+            "right": [runs["today"][twin]["pictures"][p] for p in example.get("screens", [])] if twin else [],
+            "options": {option: [pictures[p] for p in example.get("screens", [])] for option, pictures in shown.items()},
         }
     return found

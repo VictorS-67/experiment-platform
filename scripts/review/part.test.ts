@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ExperimentConfigSchema } from '../../src/lib/config/schema';
+import { spawnSync } from 'node:child_process';
+import { distance } from './browser.mjs';
 import { KINDS } from './examples.mjs';
 import { FORMS, POSTS, QUERIES, params } from './values.mjs';
 
@@ -52,7 +54,7 @@ describe('the values of the measurement', () => {
 describe('the browser of the measurement', () => {
 	const browser = read('scripts/review/browser.mjs');
 
-	it.each(['gatekeeper-yes', 'tl-choose', 'tl-btn', 'widget-', 'field-'])('looks for %s, which the app has', (name) => {
+	it.each(['gatekeeper-yes', 'tl-choose', 'tl-btn', 'widget-', 'field-', 'bg-indigo-600', 'bg-emerald-50', 'spinner'])('looks for %s, which the app has', (name) => {
 		expect(browser).toContain(name);
 		expect(src).toContain(name);
 	});
@@ -80,6 +82,26 @@ describe('the figure', () => {
 	});
 
 	it('draws nothing where a review names no picture', () => {
+		const words = { examples: [{ id: 'bare' }] };
+		const runs = { today: { bare: { error: null, pictures: {} } } };
+		const code = 'import json, sys; sys.path.insert(0, "scripts/review"); from figures import figures; print(json.dumps(figures(*json.load(sys.stdin))))';
+		const made = spawnSync('python3', ['-B', '-c', code], { cwd: new URL(root), input: JSON.stringify([words, runs]), encoding: 'utf8' });
+		expect(made.stderr).toBe('');
+		const bare = makeFigure({ figures: JSON.parse(made.stdout), esc: String });
+
 		expect(figure.why('draft', { text: 'x' })).toBe('');
+		expect(bare.first('bare', 'before', 'x') + bare.first('bare', 'today', 'x') + bare.cell('bare', 'today', false)).toBe('');
+	});
+});
+
+describe('the distance of the pictures to what the visitors must get', () => {
+	const got = { status: 404, words: 'Not found' };
+
+	it.each([
+		['counts the pictures that are not right', [{ ...got, right: 200 }, { ...got, right: 404 }, { ...got, right: 'Welcome' }], { off: 2 }],
+		['is 0 when each picture is right', [{ ...got, right: 404 }, { ...got, right: 'Not found' }], { off: 0 }],
+		['is not given when a picture does not say what is right', [{ ...got, right: 404 }, got], {}]
+	])('%s', (_, checks, expected) => {
+		expect(distance(checks)).toEqual(expected);
 	});
 });

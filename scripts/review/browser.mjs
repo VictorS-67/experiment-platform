@@ -122,12 +122,15 @@ export async function walk({ app, need, world, record }) {
 			await v.settle();
 		}
 		await v.context.close();
+		// The end is the last page, or the wait for the next visit. A renamed button stops a person before it.
+		const { path, words } = JSON.parse(old);
+		if (!stuck && !path.endsWith('/complete') && !words.includes('You can resume in')) stuck = `stopped at ${path}`;
 		return { stuck, errors: v.errors };
 	};
 	const before = await dump(w);
 	const end = await go('dan', async (n, seen, v) => record(w, `a participant: screen ${n}`, seen, null, await v.client()));
 	await record(w, 'a participant: what is saved', await saved(w, before));
-	await record(w, 'a participant: errors in the page', end);
+	await record(w, 'a participant: errors in the page', end, end.stuck && `the participant could not go on: ${end.stuck}`);
 	if (w.config.phases.some((p) => p.type === 'timeline')) {
 		// One person alone does not show that all of them get the same order.
 		const more = [];
@@ -144,11 +147,15 @@ export async function walk({ app, need, world, record }) {
 /** What the words of a picture say of the screen that stands on it. */
 const WHO = { owner: 'You, the owner', editor: 'A colleague you invited', viewer: 'A colleague who may only look', stranger: 'An admin you did not invite', ana: 'A participant who has finished', ben: 'A participant halfway', cam: 'A participant who has just joined', nobody: 'A participant' };
 
+/** How many pictures are not what their visitor must get. Nothing where a picture does not say it: the page then never says "Correct". */
+export const distance = (checks) =>
+	checks.some((c) => c.right === undefined) ? {} : { off: checks.filter(({ right, status, words }) => (typeof right === 'number' ? right !== status : !words.includes(right))).length };
+
 /** Takes the pictures that a review lists for one example; REFERENCE of the part: docs/agents/review-page.md. */
 export async function pictures({ app, list, need, world, addresses }) {
 	const { browser, visitor } = await openBrowser({ app, need, scale: 2 });
 	const found = {};
-	let off = 0;
+	const checks = [];
 	const w = await world();
 	for (const { name, as = 'nobody', at, size = [370, 262], press = [], parts, right } of list) {
 		const v = await visitor(w.cookies[as]);
@@ -181,11 +188,11 @@ export async function pictures({ app, list, need, world, addresses }) {
 		const status = response.status();
 		const words = (await page.locator('body').innerText()).replace(/\s+/g, ' ').trim();
 		const sees = status < 400 && (press.length > 0 || new URL(page.url()).pathname === path);
-		if (right !== undefined && right !== (typeof right === 'number' ? status : words.includes(right) && right)) off++;
+		checks.push({ right, status, words });
 		for (const [i, clip] of clips.entries())
 			found[clips.length > 1 ? `${name} ${i + 1}` : name] = { as: parts ? undefined : as, label: WHO[as], status, sees, words, w: clip.width, h: clip.height, picture: `data:image/png;base64,${(await page.screenshot({ clip })).toString('base64')}` };
 		await v.context.close();
 	}
 	await browser.close();
-	return { error: null, off, pictures: found };
+	return { error: null, ...distance(checks), pictures: found };
 }

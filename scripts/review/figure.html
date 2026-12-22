@@ -52,6 +52,7 @@
       },
       cell(ex, option) {
         const list = figures[ex].options[option];
+        if (!list.length) return "";
         if (list.length === 1) return svg(list[0].label, `<image href="${list[0].picture}" width="${list[0].w}" height="${list[0].h}"/>`, list[0].w, list[0].h);
         const row = 84 / Math.max(4, list.length);
         return svg(list.map((p) => `${p.label}: ${p.sees ? "sees the experiment" : NOT}`).join("; "), list.map((p, i) => `<rect x="2" y="${i * row + 3}" width="26" height="${row - 7}" rx="3" fill="none" stroke-width="2.5" class="${side(p)}"/><text x="36" y="${i * row + row / 2 + 4}">${esc(p.label)}</text>`).join(""), 240, 84);
