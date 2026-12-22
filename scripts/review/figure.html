@@ -1,0 +1,62 @@
+<style>
+  .see { stroke: #1c5fd4; }
+  .not { stroke: #8a8a85; stroke-dasharray: 5 4; }
+  figure svg text, .cell svg text { fill: var(--ink); font-size: 13px; font-weight: 600; }
+  .cell svg text { font-weight: 400; }
+</style>
+<script>
+  // Screens of the app. A picture holds `picture` (its address), `w` and `h`, `label` (whose screen it is) and
+  // `sees`: whether that visitor got the page they asked for.
+  function makeFigure({ figures, esc }) {
+    const W = 390, H = 300;
+    const all = Object.values(figures).flatMap((f) => [...f.today, ...f.right, ...Object.values(f.options).flat()]);
+    const refused = all.filter((p) => !p.sees);
+    const NOT = refused.every((p) => p.status === 404) ? 'sees the page "not found"' : "does not get the page";
+    const svg = (label, inner, w = W, h = H) => `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${inner}</svg>`;
+    const side = (p) => (p.sees ? "see" : "not");
+
+    /** Pictures one under the other, as wide as they fit. */
+    const stack = (list, label) => {
+      const gap = 10;
+      const wide = Math.max(...list.map((p) => p.w));
+      const k = Math.min(W / wide, (H - gap * (list.length - 1)) / list.reduce((sum, p) => sum + p.h, 0));
+      let y = (H - k * list.reduce((sum, p) => sum + p.h, 0) - gap * (list.length - 1)) / 2;
+      return svg(label, list.map((p) => {
+        const at = y;
+        y += k * p.h + gap;
+        return `<image href="${p.picture}" x="${(W - k * p.w) / 2}" y="${at}" width="${k * p.w}" height="${k * p.h}"/>`;
+      }).join(""));
+    };
+    /** One screen for each visitor, two in a row. */
+    const screens = (list, label) => {
+      if (list.length === 1) return stack(list, label);
+      const rows = Math.ceil(list.length / 2), high = (H - 7 * (rows - 1)) / rows;
+      return svg(label, list.map((p, i) => {
+        const x = 2 + (i % 2) * 198, y = (i >> 1) * (high + 7), h = high - 20;
+        return `<text x="${x}" y="${y + 13}">${esc(p.label)}</text>
+          <rect x="${x}" y="${y + 20}" width="188" height="${h}" rx="4" fill="#fff"/>
+          <image href="${p.picture}" x="${x + 5}" y="${y + 24}" width="178" height="${h - 7}" preserveAspectRatio="xMidYMin slice"/>
+          <rect x="${x}" y="${y + 20}" width="188" height="${h}" rx="4" fill="none" stroke-width="2.5" class="${side(p)}"/>`;
+      }).join(""));
+    };
+    return {
+      wide: true,
+      captions: {},
+      first(ex, which, label) {
+        const list = figures[ex][which];
+        return !list.length ? "" : which === "before" ? stack(list, label) : screens(list, label);
+      },
+      why(ex, step) {
+        const list = (step.pictures ?? []).map((name) => figures[ex].pictures[name]);
+        return !list.length ? "" : list[0].as ? screens(list, step.text) : stack(list, step.text);
+      },
+      cell(ex, option) {
+        const list = figures[ex].options[option];
+        if (list.length === 1) return svg(list[0].label, `<image href="${list[0].picture}" width="${list[0].w}" height="${list[0].h}"/>`, list[0].w, list[0].h);
+        const row = 84 / Math.max(4, list.length);
+        return svg(list.map((p) => `${p.label}: ${p.sees ? "sees the experiment" : NOT}`).join("; "), list.map((p, i) => `<rect x="2" y="${i * row + 3}" width="26" height="${row - 7}" rx="3" fill="none" stroke-width="2.5" class="${side(p)}"/><text x="36" y="${i * row + row / 2 + 4}">${esc(p.label)}</text>`).join(""), 240, 84);
+      },
+      key: () => `<span><i style="background:#1c5fd4"></i>sees the experiment</span><span><i style="background:repeating-linear-gradient(90deg,#8a8a85 0 5px,transparent 5px 9px)"></i>${NOT}</span>`,
+    };
+  }
+</script>
