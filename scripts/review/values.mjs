@@ -13,7 +13,9 @@ export const params = (w) => {
 	};
 };
 
-/** The values of a parameter after the `?`, each tried on its own. */
+/** How the app reads a parameter after the `?`. */
+export const ASKED = /\bsearch(?:Params)?\.get\(\s*['"](\w+)['"]/g;
+/** The values of such a parameter, each tried on its own. */
 export const QUERIES = {
 	phase: (w) => [w.config.phases.at(-1).id],
 	participant: (w) => [w.ids.ben],

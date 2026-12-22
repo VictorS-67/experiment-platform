@@ -48,13 +48,16 @@ function valueOf(widget, n) {
 	return n % 3 === 2 ? `Words, with a comma and "quotes" ${n}` : `Some words ${n}`;
 }
 
-/** What a participant who has done `share` of the experiment has saved. */
-function responsesOf(config, share) {
+/** What the participant number `k`, who has done `share` of the experiment, has saved. */
+function responsesOf(config, share, k) {
 	const rows = [];
-	const chunks = config.stimuli.chunking?.enabled ? config.stimuli.chunking.chunks : null;
+	const chunking = config.stimuli.chunking;
+	const first = chunking?.chunkOrder === 'latin-square' ? k % chunking.chunks.length : 0; // the app starts each person on another chunk
+	const chunks = chunking?.enabled ? [...chunking.chunks.slice(first), ...chunking.chunks.slice(0, first)] : null;
 	for (const phase of config.phases) {
 		const add = (stimulus_id, response_data, response_index = 0) => rows.push({ phase_id: phase.id, stimulus_id, response_data, response_index });
 		if (phase.type === 'timeline') {
+			(phase.timeline.practice ?? []).forEach((t, i) => add(t.id, { left: t.a, right: t.b, chosen: t.a, side: 'left', rt: 800 + 41 * i, hidden_ms: 0, position: i, role: 'practice', kind: null, pred: null }));
 			phase.timeline.trials.forEach((t, i) => {
 				const [left, right] = i % 2 ? [t.b, t.a] : [t.a, t.b];
 				const side = i % 3 ? 'left' : 'right';
@@ -113,7 +116,7 @@ export async function makeWorld(env, tag, config, status) {
 		label(pid, who);
 		label(token, `session of ${who}`);
 		world.cookies[who] = { session_token: token };
-		const rows = responsesOf(config, share).map((row, i) => ({ row, time: at(60 * (k + 1) + i) }));
+		const rows = responsesOf(config, share, k).map((row, i) => ({ row, time: at(60 * (k + 1) + i) }));
 		const save = async (list) => {
 			if (!list.length) return;
 			const saved = must(await db.from('responses').insert(list.map(({ row, time }) => ({ ...row, stimulus_id: row.stimulus_id.source?.id ?? row.stimulus_id, experiment_id: id, participant_id: pid, created_at: time, updated_at: time }))).select('id'), 'responses');
@@ -132,18 +135,22 @@ const TABLES = ['participants', 'responses', 'file_uploads', 'experiment_collabo
 /** All that the database and the storage hold of a world, as rows by a name that says which one it is. */
 export async function dump(world) {
 	const { db } = world.env;
-	const own = await Promise.all(TABLES.map(async (t) => [t, must(await db.from(t).select('*').eq('experiment_id', world.id), t)]));
 	const people = Object.values(world.ids);
-	const tables = Object.fromEntries(own);
-	tables.experiments = must(await db.from('experiments').select('*').like('slug', `%-${world.tag}%`), 'experiments');
+	// A copy of the experiment, or a new one, belongs to the world too.
+	const experiments = must(await db.from('experiments').select('*').like('slug', `%-${world.tag}%`), 'experiments');
+	const all = [...new Set([world.id, ...experiments.map((e) => e.id)])];
+	const tables = Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, must(await db.from(t).select('*').in('experiment_id', all), t)])));
+	tables.experiments = experiments;
+	tables.accounts = must(await db.from('review_accounts').select('id, email').like('email', `%.${world.tag}@%`), 'accounts');
 	tables.admin_audit_log = must(await db.from('admin_audit_log').select('*').in('admin_user_id', people).order('id'), 'audit').map(({ id: _, ...r }, i) => ({ n: i, ...r }));
 	tables.error_log = must(await db.from('error_log').select('message, url, method, status').like('url', `%${world.tag}%`).order('created_at'), 'errors').map((r, i) => ({ n: i, ...r }));
-	tables.copies = must(await db.from('experiment_collaborators').select('*').in('user_id', people).neq('experiment_id', world.id), 'copies');
-	for (const p of tables.participants) world.labels[p.id] ??= `<${p.email.split('.')[0]}>`;
-	for (const e of tables.experiments) world.labels[e.id] ??= `<${e.slug.replace(`-${world.tag}`, '')}>`;
+	for (const e of experiments) world.labels[e.id] ??= `<${e.slug.replace(`-${world.tag}`, '')}>`;
+	const of = (r) => (r.experiment_id === world.id ? '' : ` of ${world.labels[r.experiment_id]}`);
+	for (const a of tables.accounts) world.labels[a.id] ??= `<account of ${a.email.split('.')[0]}>`;
+	for (const p of tables.participants) world.labels[p.id] ??= `<${p.email.split('.')[0]}${of(p)}>`;
 	for (const r of [...tables.responses].sort((a, b) => a.created_at.localeCompare(b.created_at)))
-		world.labels[r.id] ??= `<response of ${world.labels[r.participant_id]} in ${r.phase_id} to ${world.labels[r.stimulus_id] ?? r.stimulus_id}, ${r.response_index}>`;
-	for (const v of tables.experiment_config_versions) world.labels[v.id] ??= `<version ${v.version_number}>`;
+		world.labels[r.id] ??= `<response of ${world.labels[r.participant_id]} in ${r.phase_id} to ${world.labels[r.stimulus_id] ?? r.stimulus_id}, ${r.response_index}${of(r)}>`;
+	for (const v of tables.experiment_config_versions) world.labels[v.id] ??= `<version ${v.version_number}${of(v)}>`;
 	const name = (t, r) => `${t} ${r.id ?? r.n ?? `${r.experiment_id} ${r.user_id}`}`;
 	const rows = Object.fromEntries(Object.entries(tables).flatMap(([t, list]) => list.map((r) => [name(t, r), r])));
 	const files = must(await db.storage.from(BUCKET).list(`audio/${world.id}`), 'files');

@@ -6,6 +6,7 @@
 
 
 def figures(words: dict, runs: dict) -> dict:
+    screens = {example["id"]: example.get("screens", []) for example in words["examples"]}
     found = {}
     for example in words["examples"]:
         name = example["id"]
@@ -14,8 +15,8 @@ def figures(words: dict, runs: dict) -> dict:
         found[name] = {
             "pictures": shown["today"],
             "before": [shown["today"][p] for p in example.get("before_pictures", [])],
-            "today": [shown["today"][p] for p in example.get("screens", [])],
-            "right": [runs["today"][twin]["pictures"][p] for p in example.get("screens", [])] if twin else [],
-            "options": {option: [pictures[p] for p in example.get("screens", [])] for option, pictures in shown.items()},
+            "today": [shown["today"][p] for p in screens[name]],
+            "right": [runs["today"][twin]["pictures"][p] for p in screens[twin]] if twin else [],
+            "options": {option: [pictures[p] for p in screens[name]] for option, pictures in shown.items()},
         }
     return found

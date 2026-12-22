@@ -134,10 +134,10 @@ export async function walk({ app, need, world, record }) {
 	if (w.config.phases.some((p) => p.type === 'timeline')) {
 		// One person alone does not show that all of them get the same order.
 		const more = [];
-		await go('eve', async (n, seen, v) => more.push(...(await v.client())));
+		const { stuck } = await go('eve', async (n, seen, v) => more.push(...(await v.client())));
 		const { data } = await w.env.db.from('responses').select('response_data, participants!inner(email)').eq('experiment_id', w.id).order('created_at');
 		const order = (name) => data.filter((r) => r.participants.email.startsWith(`${name}.`)).map(({ response_data: r }) => `${r.left} | ${r.right}`);
-		await record(w, 'the orders of two participants', { dan: order('dan'), eve: order('eve') }, null, more);
+		await record(w, 'the orders of two participants', { dan: order('dan'), eve: order('eve') }, stuck && `the second participant could not go on: ${stuck}`, more);
 	}
 	await browser.close();
 }
@@ -149,7 +149,7 @@ const WHO = { owner: 'You, the owner', editor: 'A colleague you invited', viewer
 
 /** How many pictures are not what their visitor must get. Nothing where a picture does not say it: the page then never says "Correct". */
 export const distance = (checks) =>
-	checks.some((c) => c.right === undefined) ? {} : { off: checks.filter(({ right, status, words }) => (typeof right === 'number' ? right !== status : !words.includes(right))).length };
+	!checks.length || checks.some((c) => c.right === undefined) ? {} : { off: checks.filter(({ right, status, words }) => (typeof right === 'number' ? right !== status : !words.includes(right))).length };
 
 /** Takes the pictures that a review lists for one example; REFERENCE of the part: docs/agents/review-page.md. */
 export async function pictures({ app, list, need, world, addresses }) {
@@ -170,9 +170,9 @@ export async function pictures({ app, list, need, world, addresses }) {
 				page = next; // a link that opens a window of its own
 				await page.setViewportSize({ width: size[0], height: size[1] });
 				await page.waitForLoadState('networkidle');
-				response = await page.request.get(page.url());
 			} else await v.settle();
 		}
+		if (press.length) response = await page.request.get(page.url()); // the page that the links led to
 		// The slug and the addresses of the made-up people carry the tag of this run: a reader sees them without it.
 		await page.evaluate((tag) => {
 			const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -183,14 +183,16 @@ export async function pictures({ app, list, need, world, addresses }) {
 			const find = (words) => [...document.querySelectorAll('h1, h2, h3, button, a, label, p, dt')].filter((e) => e.checkVisibility()).findLast((e) => e.textContent.trim().startsWith(words));
 			const boxes = [from, to ?? from].map((words) => { const e = find(words); if (!e) throw new Error(`no ${words} on this page`); return (to ? e : e.closest('.bg-white, section, form') ?? e).getBoundingClientRect(); });
 			const card = document.querySelector('main') .getBoundingClientRect();
-			return { x: Math.max(0, card.x), y: Math.max(0, boxes[0].top - 8), width: Math.min(innerWidth - card.x, card.width), height: boxes[1].bottom - boxes[0].top + 16 };
+			return { x: Math.max(0, card.x), y: Math.max(0, scrollY + boxes[0].top - 8), width: Math.min(innerWidth - card.x, card.width), height: boxes[1].bottom - boxes[0].top + 16 };
 		}), parts) : [whole];
 		const status = response.status();
 		const words = (await page.locator('body').innerText()).replace(/\s+/g, ' ').trim();
 		const sees = status < 400 && (press.length > 0 || new URL(page.url()).pathname === path);
 		checks.push({ right, status, words });
 		for (const [i, clip] of clips.entries())
-			found[clips.length > 1 ? `${name} ${i + 1}` : name] = { as: parts ? undefined : as, label: WHO[as], status, sees, words, w: clip.width, h: clip.height, picture: `data:image/png;base64,${(await page.screenshot({ clip })).toString('base64')}` };
+			found[clips.length > 1 ? `${name} ${i + 1}` : name] = { as: parts ? undefined : as, label: WHO[as], status, sees, words, w: clip.width, h: clip.height, picture: `data:image/png;base64,${(await page.screenshot({ clip, fullPage: !!parts })).toString('base64')}` };
+		const token = (await v.context.cookies()).find((c) => c.name === 'session_token')?.value;
+		if (token && w.cookies[as].session_token) w.cookies[as].session_token = token; // a renewed one, for the next picture
 		await v.context.close();
 	}
 	await browser.close();

@@ -63,7 +63,7 @@ A picture is a screen of the app. `<review>/pictures.json` lists the pictures: t
 
 - `before_pictures`: the names of the pictures for "before", one under the other;
 - `screens`: the names of the pictures for "today", for the correct result and for the cells of the decision: one screen, or one for each visitor;
-- `twin`: the id of the example whose `screens` are the correct result;
+- `twin`: the id of the example whose own `screens` are the correct result, in the same order;
 - `pictures`, in a step: the names of the pictures of this step.
 
 A blue frame means that the visitor got the page. A dashed grey frame means that they did not.
@@ -75,7 +75,8 @@ A blue frame means that the visitor got the page. A dashed grey frame means that
 - **What no example has.** The tutorial, stimuli that are clips, sounds or pictures, the response widgets other than `likert` and `textarea`, recordings, conditions between response widgets, branches between phases, several responses to one stimulus in the browser, the questions on the last page.
 - **The statuses.** The examples are `active`. For a decision about another status, add a row to `examples.json`.
 - **Some requests of some visitors.** A participant sends no form of the dashboard. An editor, a viewer and an admin who was not invited send nothing as a participant. A page with a query, such as an export in another format, is asked for as the owner and as nobody only.
-- **A visitor's effect on the next one, where a page only shows something.** All these requests use one experiment, in one fixed order, and a request can renew the token of a participant.
+- **A visitor's effect on the next one, where a page only shows something.** All these requests use one experiment, in one fixed order.
+- **What the backup holds of other experiments.** Other runs work in the same database, so only the rows of the run's own experiment are compared.
 - **The scripts** of `scripts/`, and the limits on requests.
 - **Two refusals that differ.** `touches.py` takes two errors as the same, so 403 in place of 404 is not seen. What a refused request still writes is not seen either.
 - **Two participants side by side**, but for their orders on `pairs`.

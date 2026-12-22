@@ -68,7 +68,7 @@ const stop = () =>
 	})());
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { await stop(); process.exit(130); });
 
-/** Ids and orders that would be chance come from what a row holds, in this database only. */
+/** Ids and orders that would be chance come from what a row holds, and the accounts can be read, in this database only. */
 const STEADY = `
 create or replace function review_id(t text) returns uuid language sql immutable as
 	$$ select overlay(overlay(md5(t) placing '4' from 13) placing '8' from 17)::uuid $$;
@@ -79,7 +79,11 @@ create or replace function review_row() returns trigger language plpgsql as $$ b
 	return NEW; end $$;
 create trigger aa_review before insert on experiments for each row execute function review_row();
 create trigger aa_review before insert on participants for each row execute function review_row();
-create trigger aa_review before insert on responses for each row execute function review_row();`;
+create trigger aa_review before insert on responses for each row execute function review_row();
+create view review_accounts as select id, email from auth.users;
+revoke all on review_accounts from anon, authenticated;
+grant select on review_accounts to service_role;
+notify pgrst, 'reload schema';`;
 
 async function main() {
 	const rows = JSON.parse(readFileSync(join(examples, 'examples.json'), 'utf8'));

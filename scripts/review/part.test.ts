@@ -4,7 +4,7 @@ import { ExperimentConfigSchema } from '../../src/lib/config/schema';
 import { spawnSync } from 'node:child_process';
 import { distance } from './browser.mjs';
 import { KINDS } from './examples.mjs';
-import { FORMS, POSTS, QUERIES, params } from './values.mjs';
+import { ASKED, FORMS, POSTS, QUERIES, params } from './values.mjs';
 
 // The measurement of a review runs in copies, not here. These tests catch what would make it miss something:
 // a route, an action or a word that has another name now.
@@ -37,14 +37,16 @@ describe('the values of the measurement', () => {
 		expect([...new Set(FORMS.map(([id, action]) => `${id}?/${action}`))].sort()).toEqual(inApp.sort());
 	});
 
-	it('hold a body for every endpoint that takes one, and no other', () => {
-		const inApp = routes.filter((f) => f.endsWith('+server.ts') && /export const (POST|PUT|PATCH|DELETE)\b/.test(read(`src/routes/${f}`))).map(idOf);
-		expect([...new Set(POSTS.map(([id]) => id))].sort()).toEqual(inApp.sort());
+	it('hold a body for every method of an endpoint that writes, and no other', () => {
+		const methods = (f: string) => [...read(`src/routes/${f}`).matchAll(/export (?:const|(?:async )?function) (POST|PUT|PATCH|DELETE)\b/g)].map((m) => m[1]);
+		const inApp = routes.filter((f) => f.endsWith('+server.ts')).flatMap((f) => methods(f).map((m) => `${m} ${idOf(f)}`));
+		expect([...new Set(POSTS.map(([id]) => `POST ${id}`))].sort()).toEqual(inApp.sort());
 	});
 
 	it('hold a value for every parameter of a route and of a query', () => {
 		const text = routes.map((f) => read(`src/routes/${f}`)).join('\n');
-		const asked = new Set([...text.matchAll(/searchParams\.get\(\s*'(\w+)'/g)].map((m) => m[1]));
+		const asked = new Set([...text.matchAll(ASKED)].map((m) => m[1]));
+		expect(asked).toContain('reset'); // read as `search.get`, the others as `searchParams.get`
 		expect([...asked].filter((k) => !(k in QUERIES))).toEqual([]);
 		const known = Object.keys(params({ config: KINDS.ratings(), ids: {}, slug: 'x', id: 'x' }));
 		expect(routes.flatMap((f) => [...f.matchAll(/\[(\w+)\]/g)].map((m) => m[1])).filter((k) => !known.includes(k))).toEqual([]);
@@ -81,13 +83,32 @@ describe('the figure', () => {
 		expect(figure.key()).toContain('sees the page "not found"');
 	});
 
-	it('draws nothing where a review names no picture', () => {
-		const words = { examples: [{ id: 'bare' }] };
-		const runs = { today: { bare: { error: null, pictures: {} } } };
+	/** What figures.py gives. The app needs no Python, so these two tests wait for a machine that has it, as CI does. */
+	const python = spawnSync('python3', ['--version']).status === 0;
+	const made = (examples: object[], today: object) => {
 		const code = 'import json, sys; sys.path.insert(0, "scripts/review"); from figures import figures; print(json.dumps(figures(*json.load(sys.stdin))))';
-		const made = spawnSync('python3', ['-B', '-c', code], { cwd: new URL(root), input: JSON.stringify([words, runs]), encoding: 'utf8' });
-		expect(made.stderr).toBe('');
-		const bare = makeFigure({ figures: JSON.parse(made.stdout), esc: String });
+		const run = spawnSync('python3', ['-B', '-c', code], { cwd: root, input: JSON.stringify([{ examples }, { today }]), encoding: 'utf8' });
+		expect(run.stderr).toBe('');
+		return JSON.parse(run.stdout);
+	};
+
+	it.skipIf(!python)('takes the correct result from the screens of the twin, whatever their names', () => {
+		const examples = [{ id: 'draft', screens: ['refused'], twin: 'active' }, { id: 'active', screens: ['let in'] }];
+		const today = { draft: { pictures: { refused: screen('You', false) } }, active: { pictures: { 'let in': screen('You', true) } } };
+
+		expect(made(examples, today).draft.right).toEqual([screen('You', true)]);
+	});
+
+	it('leaves each of eight visitors a line of their own', () => {
+		const eight = { draft: { ...figures.draft, options: { today: [...four(true), ...four(false)] } } };
+		const lines = [...makeFigure({ figures: eight, esc: String }).cell('draft', 'today', false).matchAll(/<text x="36" y="([\d.]+)"/g)].map((m) => Number(m[1]));
+
+		expect(lines).toHaveLength(8);
+		expect(Math.min(...lines.slice(1).map((y, i) => y - lines[i]))).toBeGreaterThanOrEqual(16);
+	});
+
+	it.skipIf(!python)('draws nothing where a review names no picture', () => {
+		const bare = makeFigure({ figures: made([{ id: 'bare' }], { bare: { error: null, pictures: {} } }), esc: String });
 
 		expect(figure.why('draft', { text: 'x' })).toBe('');
 		expect(bare.first('bare', 'before', 'x') + bare.first('bare', 'today', 'x') + bare.cell('bare', 'today', false)).toBe('');
@@ -100,6 +121,7 @@ describe('the distance of the pictures to what the visitors must get', () => {
 	it.each([
 		['counts the pictures that are not right', [{ ...got, right: 200 }, { ...got, right: 404 }, { ...got, right: 'Welcome' }], { off: 2 }],
 		['is 0 when each picture is right', [{ ...got, right: 404 }, { ...got, right: 'Not found' }], { off: 0 }],
+		['is not given when there is no picture', [], {}],
 		['is not given when a picture does not say what is right', [{ ...got, right: 404 }, got], {}]
 	])('%s', (_, checks, expected) => {
 		expect(distance(checks)).toEqual(expected);

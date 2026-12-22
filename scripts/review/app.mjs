@@ -8,8 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.json': 'application/json' };
 
-/** Reads the functions of a coverage report as `path:line:function`, by the source maps of the build. */
-export function reader(root) {
+/** Reads the functions of a coverage report as `path:line:function`, by the source maps of the build. `actions` names the forms' functions, as `path:function`. */
+export function reader(root, actions) {
 	const { TraceMap, originalPositionFor, LEAST_UPPER_BOUND, GREATEST_LOWER_BOUND } = createRequire(join(root, 'package.json'))('@jridgewell/trace-mapping');
 	const scripts = new Map();
 	const load = (file) => {
@@ -56,7 +56,7 @@ export function reader(root) {
 			}
 		const all = [...ran.values()];
 		// The framework calls the functions of a route, after `handle` has let the request in.
-		const isRoute = (p) => /^src\/routes\//.test(p.place) && /^(load|GET|POST|PUT|PATCH|DELETE|default|_page|_layout|[a-z]\w*)$/.test(p.name);
+		const isRoute = ({ place, name }) => /^src\/routes\//.test(place) && (/^(load|GET|POST|PUT|PATCH|DELETE|_page|_layout)$/.test(name) || actions.has(`${place.split(':')[0]}:${name}`));
 		const calls = all.flatMap((a) => all.filter((b) => a !== b && (a.words.has(b.name) || (a.name === 'handle' && isRoute(b)))).map((b) => [a.place, b.place]));
 		return { ran: all.map((f) => f.place).sort(), calls };
 	};
@@ -74,9 +74,8 @@ export async function openApp(root, port) {
 	session.connect();
 	await session.post('Profiler.enable');
 	await session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
-	const app = { manifest, output, ip: '10.0.0.1', log: [] };
-	console.error = (...words) => app.log.push(words.map((x) => (x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-	console.warn = console.error;
+	const app = { manifest, output, ip: '10.0.0.1' };
+	console.error = console.warn = () => {}; // the app's own log: many requests here are refused on purpose
 	const respond = (request) => server.respond(request, { getClientAddress: () => app.ip });
 	app.coverage = async () => {
 		const { result } = await session.post('Profiler.takePreciseCoverage');

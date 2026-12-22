@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openApp, reader } from './app.mjs';
 import { pictures, walk } from './browser.mjs';
-import { FORMS, POSTS, QUERIES, TOGETHER, params } from './values.mjs';
+import { ASKED, FORMS, POSTS, QUERIES, TOGETHER, params } from './values.mjs';
 import { PASSWORD, VISITORS, difference, dump, makeWorld, tidy } from './world.mjs';
 
 const task = JSON.parse(process.argv[2]);
@@ -16,7 +16,6 @@ const { unflatten } = await import(pathToFileURL(join(root, 'node_modules/devalu
 const env = { api, anon, mail, createClient, password: PASSWORD, db: createClient(api, service, { auth: { persistSession: false, autoRefreshToken: false } }) };
 const config = JSON.parse(readFileSync(join(task.examples, row.config), 'utf8'));
 const app = await openApp(root, task.part === 'walk' || task.part === 'pictures' ? task.port : 0);
-const read = reader(root);
 const found = {}, trace = {}, skipped = {};
 let worlds = 0;
 let run = null;
@@ -56,9 +55,16 @@ async function answer(response) {
 	const cookies = response.headers.getSetCookie().map((c) => c.replace(/=([^;]*)/, (_, v) => (v ? '=<set>' : '=<empty>')).replace(/Expires=[^;]+;?/i, ''));
 	return { status: response.status, headers, cookies, text: type.includes('html') ? words(text) : text };
 }
+/** A page or a file for a visitor. The app can give a new token for an old one, and the visitor keeps it, as a browser does. */
+async function ask(path, cookies) {
+	const response = await app.ask(path, { cookies });
+	const token = response.headers.getSetCookie().join().match(/session_token=([^;]+)/)?.[1];
+	if (token && cookies.session_token) cookies.session_token = token;
+	return response;
+}
 /** The data of a page, as its `load` functions give it. */
 async function data(path, cookies) {
-	const lines = (await (await app.ask(`${path}/__data.json`, { cookies })).text()).split('\n').filter(Boolean);
+	const lines = (await (await ask(`${path}/__data.json`, cookies)).text()).split('\n').filter(Boolean);
 	const revive = { Promise: (id) => `<later ${id}>` };
 	return lines.map((line) => {
 		const part = JSON.parse(line);
@@ -78,6 +84,7 @@ for (const r of app.manifest._.routes) {
 	routes.push({ id: r.id, page: !!r.page, actions, methods: endpoint });
 }
 routes.sort((a, b) => a.id.localeCompare(b.id));
+const read = reader(root, new Set(routes.flatMap((r) => r.actions.map((a) => `src/routes${r.id}/+page.server.ts:${a}`))));
 /** Every address that a route has in a world, with words for it. */
 const addresses = (w, id) => {
 	const values = params(w);
@@ -97,7 +104,7 @@ const parts = {
 		const w = await world();
 		for (const { id, page, methods } of routes) {
 			if (!page && !methods.includes('GET')) continue;
-			const asked = new Set(files(id).flatMap((f) => [...source(id, f).matchAll(/searchParams\.get\(\s*'(\w+)'/g)].map((m) => m[1])));
+			const asked = new Set(files(id).flatMap((f) => [...source(id, f).matchAll(ASKED)].map((m) => m[1])));
 			const queries = [{}, ...(TOGETHER[id] ?? [])];
 			for (const key of asked) {
 				if (QUERIES[key]) queries.push(...QUERIES[key](w).map((v) => ({ [key]: v })));
@@ -109,10 +116,14 @@ const parts = {
 						if (Object.keys(query).length && !['owner', 'nobody'].includes(who)) continue;
 						const search = new URLSearchParams(query).toString();
 						const name = `GET ${id}${said.length ? ` (${said.join(', ')})` : ''}${search ? ` with ${Object.keys(query).map((k) => (k === 'path' ? k : `${k}=${/^\w+$/.test(query[k]) && query[k].length < 12 ? query[k] : 'one'}`)).join(' and ')}` : ''} as ${who}`;
-						const got = await answer(await app.ask(search ? `${path}?${search}` : path, { cookies: w.cookies[who] }));
-						if (page && got.status < 300) got.data = await data(path, w.cookies[who]);
-						if (id === '/admin/backup' && got.status < 300) got.text = own(w, JSON.parse(got.text));
-						await record(w, name, got, refusal(got));
+						try {
+							const got = await answer(await ask(search ? `${path}?${search}` : path, w.cookies[who]));
+							if (page && got.status < 300) got.data = await data(path, w.cookies[who]);
+							if (id === '/admin/backup' && got.status < 300) got.text = own(w, JSON.parse(got.text));
+							await record(w, name, got, refusal(got));
+						} catch (e) {
+							await record(w, name, null, `what came cannot be read: ${e.message}`); // such as a file that breaks off
+						}
 					}
 		}
 	},
