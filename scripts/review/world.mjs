@@ -140,6 +140,9 @@ export async function dump(world) {
 	const experiments = must(await db.from('experiments').select('*').like('slug', `%-${world.tag}%`), 'experiments');
 	const all = [...new Set([world.id, ...experiments.map((e) => e.id)])];
 	const tables = Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, must(await db.from(t).select('*').in('experiment_id', all), t)])));
+	// And a role that one of its admins got on any other experiment.
+	const roles = must(await db.from('experiment_collaborators').select('*').in('user_id', people), 'roles');
+	tables.experiment_collaborators.push(...roles.filter((r) => !all.includes(r.experiment_id)));
 	tables.experiments = experiments;
 	tables.accounts = must(await db.from('review_accounts').select('id, email').like('email', `%.${world.tag}@%`), 'accounts');
 	tables.admin_audit_log = must(await db.from('admin_audit_log').select('*').in('admin_user_id', people).order('id'), 'audit').map(({ id: _, ...r }, i) => ({ n: i, ...r }));

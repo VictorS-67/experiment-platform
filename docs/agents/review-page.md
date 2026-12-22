@@ -57,7 +57,7 @@ A picture is a screen of the app. `<review>/pictures.json` lists the pictures: t
 - `size`: width and height, 370 by 262 when left out;
 - `press`: the words of buttons and links to press first;
 - `parts`: pieces of the page in place of the whole. `["Quick Links"]` is the card with this heading, and `["Which emotion", "Stimuli"]` goes from the first text to the second. The pieces are named `<name> 1`, `<name> 2`;
-- `right`: the status, or the words, that this visitor must get. The number of pictures that do not have it becomes `off`, and 0 reads as "Correct". Give it to every picture of the example: when one has none, there is no `off`, and the page never says "Correct".
+- `right`: the status, or the words, that this visitor must get. The number of pictures that do not have it becomes `off`, and 0 reads as "Correct". Give it to every picture of the example: when one has none, or the example has no picture, there is no `off`, and the page never says "Correct".
 
 `figures.py` and `figure.html` read these fields of an example in `review.json`:
 

@@ -43,10 +43,13 @@ describe('the values of the measurement', () => {
 		expect([...new Set(POSTS.map(([id]) => `POST ${id}`))].sort()).toEqual(inApp.sort());
 	});
 
+	it('find a parameter in both forms in which the app reads one', () => {
+		expect([..."search.get('one'); url.searchParams.get(\"two\")".matchAll(ASKED)].map((m) => m[1])).toEqual(['one', 'two']);
+	});
+
 	it('hold a value for every parameter of a route and of a query', () => {
 		const text = routes.map((f) => read(`src/routes/${f}`)).join('\n');
 		const asked = new Set([...text.matchAll(ASKED)].map((m) => m[1]));
-		expect(asked).toContain('reset'); // read as `search.get`, the others as `searchParams.get`
 		expect([...asked].filter((k) => !(k in QUERIES))).toEqual([]);
 		const known = Object.keys(params({ config: KINDS.ratings(), ids: {}, slug: 'x', id: 'x' }));
 		expect(routes.flatMap((f) => [...f.matchAll(/\[(\w+)\]/g)].map((m) => m[1])).filter((k) => !known.includes(k))).toEqual([]);

@@ -134,10 +134,10 @@ export async function walk({ app, need, world, record }) {
 	if (w.config.phases.some((p) => p.type === 'timeline')) {
 		// One person alone does not show that all of them get the same order.
 		const more = [];
-		const { stuck } = await go('eve', async (n, seen, v) => more.push(...(await v.client())));
+		const { stuck, errors } = await go('eve', async (n, seen, v) => more.push(...(await v.client())));
 		const { data } = await w.env.db.from('responses').select('response_data, participants!inner(email)').eq('experiment_id', w.id).order('created_at');
 		const order = (name) => data.filter((r) => r.participants.email.startsWith(`${name}.`)).map(({ response_data: r }) => `${r.left} | ${r.right}`);
-		await record(w, 'the orders of two participants', { dan: order('dan'), eve: order('eve') }, stuck && `the second participant could not go on: ${stuck}`, more);
+		await record(w, 'the orders of two participants', { dan: order('dan'), eve: order('eve'), 'errors in the page of the second one': errors }, stuck && `the second participant could not go on: ${stuck}`, more);
 	}
 	await browser.close();
 }
