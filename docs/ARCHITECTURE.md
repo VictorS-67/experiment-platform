@@ -88,6 +88,7 @@ Revoking a pending invite also deletes the orphaned `auth.users` row when safe (
 | Reusable admin components (FormInput, ConfirmationModal, AddButton, RemoveButton) | `src/lib/components/admin/` |
 | Storage script utility (`listAll`) | `scripts/storage-utils.js` |
 | E2E fixtures + helpers | `tests/e2e/fixtures.ts`, `tests/e2e/seed.ts` |
+| Measurement and pictures for a review page (`docs/agents/review-page.md`) | `scripts/review/` |
 
 ## Pitfalls
 
